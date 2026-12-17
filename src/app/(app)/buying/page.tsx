@@ -1,0 +1,219 @@
+"use client";
+
+import { useState } from "react";
+import { Badge, Button, Card, Checkbox, Empty, ErrorText, Field, Input, Modal, PageHeader, Segmented, Select, Table, Td, attempt } from "@/components/ui";
+import { PayModal } from "@/components/PayModal";
+import { useShop } from "@/lib/data/store";
+import { owedToSuppliers } from "@/lib/data/selectors";
+import { dateTime, money, parseMoney } from "@/lib/format";
+import type { Supplier } from "@/lib/types";
+
+const TABS = [
+  ["received", "Goods received"],
+  ["suppliers", "Suppliers"],
+  ["orders", "Reorder list"],
+] as const;
+
+export default function BuyingPage() {
+  const { db, paySupplier } = useShop();
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>("received");
+  const [receiving, setReceiving] = useState<string[] | null>(null);
+  const [editing, setEditing] = useState<Supplier | "new" | null>(null);
+  const [paying, setPaying] = useState<Supplier | null>(null);
+  const supplierName = (id: string) => db.suppliers.find((s) => s.id === id)?.name ?? "—";
+  const reorder = db.products.filter((p) => p.stock <= p.reorderAt).sort((a, b) => a.stock - b.stock);
+
+  return (
+    <div>
+      <PageHeader
+        title="Buying stock"
+        subtitle={`Goods received, suppliers and what you owe them · You owe ${money(owedToSuppliers(db))}`}
+        actions={<Button onClick={() => setReceiving([])}>Receive stock</Button>}
+      />
+      <Segmented options={TABS} value={tab} onChange={setTab} className="mb-4" />
+
+      {tab === "received" && (
+        <Card>
+          {!db.receipts.length ? (
+            <Empty title="No goods received yet" />
+          ) : (
+            <Table head={["Number", "Date", "Supplier", "Items", "Total", "Paid?"]}>
+              {[...db.receipts]
+                .sort((a, b) => b.at.localeCompare(a.at))
+                .map((r) => (
+                  <tr key={r.id}>
+                    <Td>
+                      <div className="font-medium">{r.number}</div>
+                      <div className="text-xs text-slate-500">Inv {r.invoiceRef || "—"}</div>
+                    </Td>
+                    <Td>{dateTime(r.at)}</Td>
+                    <Td>{supplierName(r.supplierId)}</Td>
+                    <Td className="tabular">{r.items.length}</Td>
+                    <Td className="font-semibold tabular">{money(r.totalMinor)}</Td>
+                    <Td>{r.paid ? <Badge tone="green">Paid</Badge> : <Badge tone="amber">On account</Badge>}</Td>
+                  </tr>
+                ))}
+            </Table>
+          )}
+        </Card>
+      )}
+
+      {tab === "suppliers" && (
+        <Card title="Suppliers" action={<Button size="sm" variant="secondary" onClick={() => setEditing("new")}>Add supplier</Button>}>
+          <Table head={["Supplier", "Phone", "You owe", ""]}>
+            {db.suppliers.map((s) => (
+              <tr key={s.id}>
+                <Td className="font-medium">{s.name}</Td>
+                <Td>{s.phone}</Td>
+                <Td className={`tabular ${s.balanceMinor ? "font-semibold text-amber-700" : ""}`}>{money(s.balanceMinor)}</Td>
+                <Td className="space-x-3 text-right">
+                  {s.balanceMinor > 0 && (
+                    <button className="font-semibold hover:underline" onClick={() => setPaying(s)}>
+                      Record payment
+                    </button>
+                  )}
+                  <button className="font-semibold hover:underline" onClick={() => setEditing(s)}>
+                    Edit
+                  </button>
+                </Td>
+              </tr>
+            ))}
+          </Table>
+        </Card>
+      )}
+
+      {tab === "orders" && (
+        <Card title="Items at or below their reorder level" action={reorder.length > 0 && <Button size="sm" onClick={() => setReceiving(reorder.map((p) => p.id))}>Receive these</Button>}>
+          {!reorder.length ? (
+            <Empty title="Nothing needs reordering" />
+          ) : (
+            <Table head={["Product", "In stock", "Reorder at", "Suggested order", "Last cost"]}>
+              {reorder.map((p) => (
+                <tr key={p.id}>
+                  <Td className="font-medium">{p.name}</Td>
+                  <Td className="tabular">{p.stock}</Td>
+                  <Td className="tabular">{p.reorderAt}</Td>
+                  <Td className="tabular">{Math.max(1, p.reorderAt * 2 - p.stock)}</Td>
+                  <Td className="tabular">{money(p.avgCostMinor)}</Td>
+                </tr>
+              ))}
+            </Table>
+          )}
+        </Card>
+      )}
+
+      {receiving && <ReceiveModal preselect={receiving} onClose={() => setReceiving(null)} />}
+      {editing && <SupplierModal supplier={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+      {paying && <PayModal title={`Pay ${paying.name}`} max={paying.balanceMinor} onClose={() => setPaying(null)} onPay={(a) => paySupplier(paying.id, a)} />}
+    </div>
+  );
+}
+
+function ReceiveModal({ preselect, onClose }: { preselect: string[]; onClose: () => void }) {
+  const { db, receiveStock } = useShop();
+  const [supplierId, setSupplierId] = useState(db.suppliers[0]?.id ?? "");
+  const [invoiceRef, setInvoiceRef] = useState("");
+  const [paid, setPaid] = useState(false);
+  const [lines, setLines] = useState(() =>
+    preselect.map((id) => {
+      const p = db.products.find((x) => x.id === id)!;
+      return { productId: id, qty: String(Math.max(1, p.reorderAt * 2 - p.stock)), cost: (p.avgCostMinor / 100).toFixed(2) };
+    }),
+  );
+  const [error, setError] = useState<string | null>(null);
+  const total = lines.reduce((s, l) => s + (Number(l.qty) || 0) * (parseMoney(l.cost) || 0), 0);
+
+  const save = () =>
+    attempt(() => {
+      const items = lines.map((l) => ({ productId: l.productId, qty: Number(l.qty) || 0, unitCostMinor: parseMoney(l.cost) }));
+      if (items.some((i) => !i.productId || i.qty <= 0 || Number.isNaN(i.unitCostMinor))) throw new Error("Each line needs a product, a quantity and a cost");
+      receiveStock({ supplierId, invoiceRef, items, paid });
+    }, setError) && onClose();
+
+  return (
+    <Modal open onClose={onClose} title="Receive stock" wide>
+      <div className="space-y-4">
+        <ErrorText error={error} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Supplier">
+            <Select value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+              {db.suppliers.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Supplier invoice number">
+            <Input value={invoiceRef} onChange={(e) => setInvoiceRef(e.target.value)} />
+          </Field>
+        </div>
+        <div className="space-y-2">
+          <div className="grid grid-cols-[1fr_80px_100px_28px] gap-2 text-xs font-medium uppercase text-slate-500">
+            <span>Product</span>
+            <span>Qty</span>
+            <span>Unit cost</span>
+            <span />
+          </div>
+          {lines.map((l, i) => (
+            <div key={i} className="grid grid-cols-[1fr_80px_100px_28px] gap-2">
+              <Select value={l.productId} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, productId: e.target.value, cost: ((db.products.find((p) => p.id === e.target.value)?.avgCostMinor ?? 0) / 100).toFixed(2) } : x)))}>
+                <option value="">Choose…</option>
+                {db.products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </Select>
+              <Input inputMode="numeric" value={l.qty} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} />
+              <Input inputMode="decimal" value={l.cost} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, cost: e.target.value } : x)))} />
+              <button onClick={() => setLines(lines.filter((_, j) => j !== i))} className="text-slate-400 hover:text-red-600" aria-label="Remove line">
+                ✕
+              </button>
+            </div>
+          ))}
+          <Button size="sm" variant="secondary" onClick={() => setLines([...lines, { productId: "", qty: "1", cost: "" }])}>
+            Add line
+          </Button>
+        </div>
+        <Checkbox label="Paid now" hint="Leave off if it goes on your account with the supplier." checked={paid} onChange={setPaid} />
+        <div className="flex items-center justify-between">
+          <span className="text-lg font-bold">Total {money(Math.round(total))}</span>
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button onClick={save}>Receive stock</Button>
+          </div>
+        </div>
+        <p className="text-xs text-slate-500">Average cost is recalculated for each product (weighted by quantity on hand).</p>
+      </div>
+    </Modal>
+  );
+}
+
+function SupplierModal({ supplier, onClose }: { supplier: Supplier | null; onClose: () => void }) {
+  const { saveSupplier } = useShop();
+  const [name, setName] = useState(supplier?.name ?? "");
+  const [phone, setPhone] = useState(supplier?.phone ?? "");
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Modal open onClose={onClose} title={supplier ? "Edit supplier" : "Add supplier"}>
+      <div className="space-y-4">
+        <ErrorText error={error} />
+        <Field label="Name">
+          <Input value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label="Phone">
+          <Input value={phone} onChange={(e) => setPhone(e.target.value)} />
+        </Field>
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={() => attempt(() => (name.trim() ? saveSupplier({ id: supplier?.id, name: name.trim(), phone }) : (() => { throw new Error("Enter a name"); })()), setError) && onClose()}>Save</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

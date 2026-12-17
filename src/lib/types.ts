@@ -1,0 +1,271 @@
+// Domain types. Money is always stored as integer minor units (cents) plus a currency code,
+// matching the original Nexa Tuckshop database (bigint minor units + char(3) currency).
+
+export type Currency = "USD" | "ZWG";
+export type Role = "owner" | "manager" | "cashier";
+
+export interface Shop {
+  id: string;
+  name: string;
+  code: string;
+  phone: string;
+  address: string;
+  plan: "tuckshop";
+  subscriptionStatus: "trial" | "active" | "past_due" | "expired";
+  trialEndsAt: string; // ISO date
+  createdAt: string;
+}
+
+export interface User {
+  id: string;
+  fullName: string;
+  login: string;
+  phone: string | null;
+  role: Role;
+  status: "active" | "disabled";
+  lastLoginAt: string | null;
+}
+
+export interface Product {
+  id: string;
+  sku: string;
+  barcode: string;
+  name: string;
+  category: string;
+  priceMinor: number; // selling price in USD cents
+  avgCostMinor: number; // weighted-average cost in USD cents (may be fractional)
+  stock: number;
+  reorderAt: number;
+  unit: string;
+  favourite: boolean;
+  active: boolean;
+}
+
+export interface Customer {
+  id: string;
+  name: string;
+  phone: string;
+  creditLimitMinor: number;
+  balanceMinor: number; // amount the customer owes (USD)
+  lastPaymentAt: string | null;
+}
+
+export interface CustomerLedgerEntry {
+  id: string;
+  customerId: string;
+  at: string;
+  kind: "sale" | "payment";
+  ref: string;
+  amountMinor: number; // + increases what they owe, - reduces it
+}
+
+export interface Supplier {
+  id: string;
+  name: string;
+  phone: string;
+  balanceMinor: number; // amount you owe them (USD)
+}
+
+export interface GoodsReceiptItem {
+  productId: string;
+  qty: number;
+  unitCostMinor: number;
+}
+
+export interface GoodsReceipt {
+  id: string;
+  number: string;
+  at: string;
+  supplierId: string;
+  invoiceRef: string;
+  items: GoodsReceiptItem[];
+  totalMinor: number;
+  paid: boolean;
+}
+
+export type PaymentKind = "cash" | "mobile_money" | "card" | "bank" | "credit";
+
+export interface PaymentMethod {
+  id: string;
+  name: string;
+  kind: PaymentKind;
+  currency: Currency | null; // null = any (card/bank charged in sale currency)
+  requiresReference: boolean;
+}
+
+export interface SalePayment {
+  methodId: string;
+  methodName: string;
+  kind: PaymentKind;
+  currency: Currency;
+  amountMinor: number; // tendered, in payment currency
+  reference?: string;
+}
+
+export interface SaleItem {
+  productId: string;
+  name: string;
+  qty: number;
+  unitPriceMinor: number;
+  unitCostMinor: number;
+}
+
+export interface Sale {
+  id: string;
+  number: string;
+  at: string;
+  cashierId: string;
+  customerId: string | null;
+  items: SaleItem[];
+  discountMinor: number;
+  totalMinor: number; // USD cents, after discount
+  payments: SalePayment[];
+  changeMinor: number;
+  changeCurrency: Currency;
+  creditMinor: number;
+  rate: number; // ZiG per 1 USD at time of sale
+  status: "completed" | "voided";
+  voidReason?: string;
+}
+
+export interface Expense {
+  id: string;
+  number: string;
+  date: string; // YYYY-MM-DD
+  category: string;
+  description: string;
+  currency: Currency;
+  amountMinor: number;
+  method: string;
+  reference: string | null;
+  status: "recorded" | "voided";
+  voidReason?: string;
+}
+
+export interface Shift {
+  id: string;
+  number: string;
+  cashierId: string;
+  openedAt: string;
+  closedAt: string | null;
+  float: Record<Currency, number>;
+  counted: Record<Currency, number> | null;
+  expected: Record<Currency, number> | null;
+  status: "open" | "closed";
+}
+
+export interface StockMovement {
+  id: string;
+  productId: string;
+  at: string;
+  type: "sale" | "receipt" | "adjustment" | "count" | "void";
+  qty: number; // + in, - out
+  ref: string;
+  userId: string;
+}
+
+export interface StockAdjustment {
+  id: string;
+  number: string;
+  at: string;
+  productId: string;
+  qty: number;
+  reason: "damaged" | "expired" | "theft" | "own_use" | "found" | "correction";
+  note: string;
+  userId: string;
+}
+
+export interface StockTake {
+  id: string;
+  number: string;
+  at: string;
+  userId: string;
+  lines: { productId: string; expected: number; counted: number }[];
+}
+
+export interface ExchangeRate {
+  id: string;
+  at: string;
+  rate: number; // ZiG per 1 USD
+  setBy: string;
+}
+
+export interface Notification {
+  id: string;
+  at: string;
+  kind: "low_stock" | "out_of_stock" | "credit" | "subscription" | "shift";
+  title: string;
+  body: string;
+  read: boolean;
+  href?: string;
+}
+
+export interface SubscriptionPayment {
+  id: string;
+  shopId: string;
+  at: string;
+  method: string;
+  reference: string;
+  months: number;
+  currency: Currency;
+  amountMinor: number;
+  status: "pending" | "confirmed" | "rejected";
+}
+
+export interface Settings {
+  receiptWidth: "58" | "80";
+  maxDiscountPct: number;
+  requireShift: boolean;
+  receiptFooter: string;
+  vatRegistered: boolean;
+  tin: string;
+}
+
+export interface HeldCart {
+  id: string;
+  at: string;
+  label: string;
+  lines: { productId: string; qty: number }[];
+}
+
+/** Other shops, shown only in the Infinity Nexa admin console. */
+export interface PlatformShop {
+  id: string;
+  name: string;
+  code: string;
+  phone: string;
+  subscriptionStatus: Shop["subscriptionStatus"];
+  trialDaysLeft: number;
+  users: number;
+  products: number;
+  sales30d: number;
+  lastSaleAt: string | null;
+  createdAt: string;
+}
+
+export interface DB {
+  version: number;
+  shop: Shop;
+  users: User[];
+  products: Product[];
+  categories: string[];
+  customers: Customer[];
+  customerLedger: CustomerLedgerEntry[];
+  suppliers: Supplier[];
+  receipts: GoodsReceipt[];
+  paymentMethods: PaymentMethod[];
+  sales: Sale[];
+  expenses: Expense[];
+  expenseCategories: string[];
+  shifts: Shift[];
+  movements: StockMovement[];
+  adjustments: StockAdjustment[];
+  stockTakes: StockTake[];
+  rates: ExchangeRate[];
+  notifications: Notification[];
+  subscriptionPayments: SubscriptionPayment[];
+  settings: Settings;
+  held: HeldCart[];
+  platformShops: PlatformShop[];
+  counters: Record<string, number>;
+}

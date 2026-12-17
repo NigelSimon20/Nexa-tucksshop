@@ -1,0 +1,149 @@
+"use client";
+
+import { useState } from "react";
+import { Badge, Button, Card, Checkbox, ErrorText, Field, Input, PageHeader, Select, Table, Td, attempt } from "@/components/ui";
+import { useShop } from "@/lib/data/store";
+import { dateTime } from "@/lib/format";
+
+export default function SettingsPage() {
+  const { db, setRate, saveShop, saveSettings, resetDemo, supabase } = useShop();
+  const [rate, setRateInput] = useState("");
+  const [rateError, setRateError] = useState<string | null>(null);
+  const [shop, setShop] = useState({ name: db.shop.name, phone: db.shop.phone, address: db.shop.address });
+  const [s, setS] = useState(db.settings);
+  const [saved, setSaved] = useState(false);
+  const current = db.rates[0];
+
+  return (
+    <div className="max-w-3xl space-y-5">
+      <PageHeader title="Settings" subtitle={`Shop code: ${db.shop.code}`} />
+
+      <Card title="Exchange rate (USD → ZiG)">
+        {current && (
+          <p className="text-sm text-slate-700">
+            Today&apos;s rate: <strong>1 USD = {current.rate} ZiG</strong>, set {dateTime(current.at)} by {current.setBy}.
+          </p>
+        )}
+        <div className="mt-3 space-y-2">
+          <ErrorText error={rateError} />
+          <span className="block text-sm text-slate-700">New rate: 1 USD =</span>
+          <div className="flex gap-2">
+            <Input value={rate} onChange={(e) => setRateInput(e.target.value)} placeholder="e.g. 26.75" inputMode="decimal" className="w-44" />
+            <Button onClick={() => attempt(() => setRate(Number(rate)), setRateError) && setRateInput("")}>Set rate</Button>
+          </div>
+        </div>
+        <div className="mt-4">
+          <Table head={["From", "Rate", "Set by"]}>
+            {db.rates.map((r) => (
+              <tr key={r.id}>
+                <Td>{dateTime(r.at)}</Td>
+                <Td>1 USD = {r.rate} ZiG</Td>
+                <Td>{r.setBy}</Td>
+              </tr>
+            ))}
+          </Table>
+        </div>
+        <p className="mt-2 text-xs text-slate-500">Past rates are kept permanently; every sale stores the rate it used.</p>
+      </Card>
+
+      <Card title="Shop details">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Shop name">
+            <Input value={shop.name} onChange={(e) => setShop({ ...shop, name: e.target.value })} />
+          </Field>
+          <Field label="Phone">
+            <Input value={shop.phone} onChange={(e) => setShop({ ...shop, phone: e.target.value })} />
+          </Field>
+          <Field label="Address (printed on receipts)" className="sm:col-span-2">
+            <Input value={shop.address} onChange={(e) => setShop({ ...shop, address: e.target.value })} />
+          </Field>
+        </div>
+      </Card>
+
+      <Card title="Tax">
+        <div className="space-y-4">
+          <Checkbox
+            label="This shop is registered for VAT with ZIMRA."
+            hint='Leave off unless your registration is live. When on, receipts are headed "TAX INVOICE".'
+            checked={s.vatRegistered}
+            onChange={(v) => setS({ ...s, vatRegistered: v })}
+          />
+          <Field label="TIN (optional)" className="max-w-xs">
+            <Input value={s.tin} onChange={(e) => setS({ ...s, tin: e.target.value })} />
+          </Field>
+          <p className="text-xs text-slate-500">Shelf prices always include any tax — the customer pays the price shown. Nexa Tuckshop is not yet certified for ZIMRA fiscalisation (FDMS).</p>
+        </div>
+      </Card>
+
+      <Card title="Till and receipts">
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Receipt paper width">
+              <Select value={s.receiptWidth} onChange={(e) => setS({ ...s, receiptWidth: e.target.value as "58" | "80" })}>
+                <option value="58">58 mm (small printers)</option>
+                <option value="80">80 mm</option>
+              </Select>
+            </Field>
+            <Field label="Biggest discount a cashier may give" hint="Larger discounts need an owner or manager">
+              <Select value={s.maxDiscountPct} onChange={(e) => setS({ ...s, maxDiscountPct: Number(e.target.value) })}>
+                <option value={0}>No discounts</option>
+                <option value={5}>Up to 5%</option>
+                <option value={10}>Up to 10%</option>
+                <option value={20}>Up to 20%</option>
+              </Select>
+            </Field>
+          </div>
+          <Checkbox
+            label="Cashiers must open a shift before taking cash"
+            hint="They count the float at the start and cash up at the end, per currency."
+            checked={s.requireShift}
+            onChange={(v) => setS({ ...s, requireShift: v })}
+          />
+          <Field label="Receipt footer">
+            <Input value={s.receiptFooter} onChange={(e) => setS({ ...s, receiptFooter: e.target.value })} placeholder="e.g. Goods once sold are not returnable without a receipt" />
+          </Field>
+        </div>
+      </Card>
+
+      <div className="flex items-center gap-3">
+        <Button
+          onClick={() => {
+            saveShop(shop);
+            saveSettings(s);
+            setSaved(true);
+            setTimeout(() => setSaved(false), 2500);
+          }}
+        >
+          Save settings
+        </Button>
+        {saved && <span className="text-sm text-emerald-700">Saved</span>}
+      </div>
+
+      <Card title="Connections (WhatsApp, EcoCash, ZIMRA)">
+        <ul className="divide-y divide-slate-100 text-sm">
+          {[
+            ["WhatsApp", "Manual", "The app opens WhatsApp with the message already written (a wa.me link); you press Send. No API key needed."],
+            ["EcoCash", "Manual", "The cashier enters the EcoCash transaction reference. The same reference cannot be used for two sales."],
+            ["OneMoney / InnBucks / bank cards", "Manual", "Recorded with a reference, like EcoCash."],
+            ["ZIMRA fiscalisation (FDMS)", "Not available yet", "Nothing is sent to ZIMRA. Receipts say they are not fiscal tax invoices."],
+            ["Database", supabase ? "Supabase connected" : "Demo data", supabase ? "Supabase environment variables are set." : "Data is kept in this browser. Add your Supabase keys to .env.local to switch over (see README)."],
+          ].map(([name, badge, text]) => (
+            <li key={name} className="py-3">
+              <div className="flex items-center gap-2 font-semibold text-navy-900">
+                {name} <Badge tone={badge === "Manual" || badge === "Supabase connected" ? "blue" : "slate"}>{badge}</Badge>
+              </div>
+              <p className="mt-1 text-slate-600">{text}</p>
+            </li>
+          ))}
+        </ul>
+      </Card>
+
+      <Card title="Demo data">
+        <p className="mb-3 text-sm text-slate-600">Put the dummy shop back to how it started. Everything you changed in this browser is lost.</p>
+        <Button variant="danger" onClick={() => confirm("Reset all demo data?") && resetDemo()}>
+          Reset demo data
+        </Button>
+      </Card>
+    </div>
+  );
+}

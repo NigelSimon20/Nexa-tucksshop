@@ -1,0 +1,420 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { FullScreenSpinner } from "@/components/Shell";
+import { Icons } from "@/components/icons";
+import { Button, ErrorText, Input, Modal } from "@/components/ui";
+import { PaymentModal } from "@/components/till/PaymentModal";
+import { ShiftModal } from "@/components/till/ShiftModal";
+import { Receipt } from "@/components/Receipt";
+import { can, useStore, type CartLine } from "@/lib/data/store";
+import { completedSales, productStats } from "@/lib/data/selectors";
+import { addDays, cn, dateTime, harareDate, money, parseMoney } from "@/lib/format";
+import type { Sale } from "@/lib/types";
+
+export default function TillPage() {
+  const store = useStore();
+  const { ready, db, me, session } = store;
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  const [cat, setCat] = useState("All");
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [customerId, setCustomerId] = useState<string | null>(null);
+  const [discount, setDiscount] = useState("");
+  const [paying, setPaying] = useState(false);
+  const [done, setDone] = useState<Sale | null>(null);
+  const [pickCustomer, setPickCustomer] = useState(false);
+  const [showHeld, setShowHeld] = useState(false);
+  const [showShift, setShowShift] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [online, setOnline] = useState(true);
+  const search = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (ready && (!session || session.kind !== "shop")) router.replace("/login");
+  }, [ready, session, router]);
+
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    update();
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
+
+  const mostSold = useMemo(() => {
+    if (!db) return new Set<string>();
+    const stats = productStats(completedSales(db, { from: addDays(harareDate(), -29), to: harareDate() }));
+    return new Set(stats.sort((a, b) => b.qty - a.qty).slice(0, 8).map((s) => s.productId));
+  }, [db]);
+
+  if (!ready || !db || !me) return <FullScreenSpinner />;
+
+  const rate = db.rates[0]?.rate ?? 1;
+  const products = db.products
+    .filter((p) => p.active)
+    .filter((p) => cat === "All" || (cat === "Favourites" ? p.favourite : cat === "Most sold" ? mostSold.has(p.id) : p.category === cat))
+    .filter((p) => {
+      const q = query.trim().toLowerCase();
+      return !q || p.name.toLowerCase().includes(q) || p.barcode.includes(q) || p.sku.toLowerCase().includes(q);
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const qtyIn = (id: string) => cart.find((l) => l.productId === id)?.qty ?? 0;
+  const setQty = (id: string, qty: number) => {
+    setError(null);
+    const p = db.products.find((x) => x.id === id)!;
+    if (qty > p.stock) {
+      setError(`Only ${p.stock} ${p.name} in stock`);
+      qty = p.stock;
+    }
+    setCart((c) => (qty <= 0 ? c.filter((l) => l.productId !== id) : c.some((l) => l.productId === id) ? c.map((l) => (l.productId === id ? { ...l, qty } : l)) : [...c, { productId: id, qty }]));
+  };
+  const add = (id: string) => setQty(id, qtyIn(id) + 1);
+
+  const lines = cart.map((l) => ({ ...l, product: db.products.find((p) => p.id === l.productId)! }));
+  const itemCount = cart.reduce((s, l) => s + l.qty, 0);
+  const subtotal = lines.reduce((s, l) => s + l.qty * l.product.priceMinor, 0);
+  const discountMinor = discount ? parseMoney(discount) : 0;
+  const discountBad = Number.isNaN(discountMinor) || discountMinor > subtotal || (!can(me.role, "manage") && subtotal > 0 && (discountMinor / subtotal) * 100 > db.settings.maxDiscountPct);
+  const total = subtotal - (discountBad ? 0 : discountMinor);
+  const customer = customerId ? db.customers.find((c) => c.id === customerId) : null;
+  const shift = db.shifts.find((s) => s.status === "open" && s.cashierId === me.id);
+
+  const onSearchKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== "Enter") return;
+    const q = query.trim();
+    const exact = db.products.find((p) => p.barcode === q || p.sku.toLowerCase() === q.toLowerCase());
+    const target = exact ?? (products.length === 1 ? products[0] : undefined);
+    if (target && target.stock > 0) {
+      add(target.id);
+      setQuery("");
+    }
+  };
+
+  const reset = () => {
+    setCart([]);
+    setCustomerId(null);
+    setDiscount("");
+    setError(null);
+    setCartOpen(false);
+    search.current?.focus();
+  };
+
+  const hold = () => {
+    if (!cart.length) return;
+    store.holdCart(cart, customer ? customer.name : `${itemCount} items · ${money(total)}`);
+    reset();
+  };
+
+  const cartPanel = (
+    <div className="flex h-full flex-col bg-white">
+      <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+        <h2 className="text-lg font-semibold">
+          Current sale <span className="text-slate-500">· {itemCount} items</span>
+        </h2>
+        <div className="flex items-center gap-3">
+          {cart.length > 0 && (
+            <button onClick={reset} className="font-medium text-red-600">
+              Clear
+            </button>
+          )}
+          <button onClick={() => setCartOpen(false)} className="text-slate-500 lg:hidden" aria-label="Close cart">
+            <Icons.x />
+          </button>
+        </div>
+      </div>
+      <div className="flex-1 divide-y divide-slate-100 overflow-y-auto">
+        {!lines.length && <p className="p-6 text-center text-slate-500">Tap a product or scan a barcode to start a sale.</p>}
+        {lines.map((l) => (
+          <div key={l.productId} className="px-4 py-3">
+            <div className="flex justify-between font-medium">
+              <span>{l.product.name}</span>
+              <span className="tabular">{money(l.qty * l.product.priceMinor)}</span>
+            </div>
+            <div className="mt-2 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <button className="h-10 w-10 rounded-lg border border-slate-300 text-lg font-bold" onClick={() => setQty(l.productId, l.qty - 1)} aria-label={`One less ${l.product.name}`}>
+                  −
+                </button>
+                <input
+                  className="h-10 w-14 rounded-lg border border-slate-300 text-center tabular"
+                  inputMode="numeric"
+                  value={l.qty}
+                  onChange={(e) => setQty(l.productId, Number(e.target.value.replace(/\D/g, "")) || 0)}
+                  aria-label={`${l.product.name} quantity`}
+                />
+                <button className="h-10 w-10 rounded-lg border border-slate-300 text-lg font-bold" onClick={() => setQty(l.productId, l.qty + 1)} aria-label={`One more ${l.product.name}`}>
+                  +
+                </button>
+              </div>
+              <span className="text-sm text-slate-500">{money(l.product.priceMinor)} each</span>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="space-y-3 border-t border-slate-200 p-4">
+        <div className="flex items-center justify-between">
+          <span className="text-slate-600">Customer</span>
+          {customer ? (
+            <span className="flex items-center gap-2">
+              <span className="font-medium">{customer.name}</span>
+              <button className="text-sm text-slate-500 underline" onClick={() => setCustomerId(null)}>
+                remove
+              </button>
+            </span>
+          ) : (
+            <button className="font-medium text-brand-600" onClick={() => setPickCustomer(true)}>
+              Choose (for credit)
+            </button>
+          )}
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-slate-600">Discount</span>
+          <Input value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0.00" inputMode="decimal" className={cn("w-28 text-right", discount && discountBad && "border-red-500")} />
+        </div>
+        {discount && discountBad && (
+          <p className="text-right text-xs text-red-600">{can(me.role, "manage") ? "Discount is not valid" : `Cashiers may give up to ${db.settings.maxDiscountPct}% discount`}</p>
+        )}
+        <div className="flex items-end justify-between">
+          <span className="text-slate-600">Total</span>
+          <div className="text-right">
+            <div className="text-4xl font-bold tabular">{money(total)}</div>
+            <div className="text-sm text-slate-500">≈ {money(Math.round(total * rate), "ZWG")}</div>
+          </div>
+        </div>
+        <ErrorText error={error} />
+        <div className="grid grid-cols-[1fr_2fr] gap-2">
+          <Button variant="secondary" size="xl" onClick={hold} disabled={!cart.length}>
+            Hold
+          </Button>
+          <Button
+            size="xl"
+            disabled={!cart.length || discountBad}
+            onClick={() => {
+              if (db.settings.requireShift && !shift) {
+                setError("Open a shift before taking cash.");
+                setShowShift(true);
+                return;
+              }
+              setPaying(true);
+            }}
+          >
+            Charge {money(total)}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex h-dvh flex-col bg-slate-100">
+      <header className="flex items-center justify-between gap-3 bg-navy-950 px-4 py-2.5 text-white">
+        <div className="flex min-w-0 items-center gap-4">
+          <Link href={me.role === "cashier" ? "/sales" : "/dashboard"} className="flex items-center gap-1.5 text-slate-200 hover:text-white">
+            <Icons.back /> Back
+          </Link>
+          <div className="truncate">
+            <span className="font-semibold">{db.shop.name}</span>
+            <span className="hidden text-slate-300 sm:inline"> · {me.fullName}</span>
+          </div>
+        </div>
+        <div className="flex items-center gap-3 text-sm sm:gap-5">
+          <span className="hidden rounded-full bg-white/10 px-3 py-1 sm:inline">{online ? "All sent" : "Offline — saved on this device"}</span>
+          <button onClick={() => setShowShift(true)} className="hover:underline">
+            {shift ? "Close shift" : "Open shift"}
+          </button>
+          <button onClick={() => setShowHeld(true)} className="hover:underline">
+            Held sales{db.held.length ? ` (${db.held.length})` : ""}
+          </button>
+          <span className={cn("h-2.5 w-2.5 rounded-full", online ? "bg-emerald-400" : "bg-amber-400")} title={online ? "Online" : "Offline"} />
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        <section className="flex min-w-0 flex-1 flex-col p-3 sm:p-4">
+          <Input
+            ref={search}
+            autoFocus
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={onSearchKey}
+            placeholder="Scan barcode or type product name"
+            className="h-12 text-base"
+          />
+          <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+            {["All", "Favourites", "Most sold", ...db.categories].map((c) => (
+              <button
+                key={c}
+                onClick={() => setCat(c)}
+                className={cn("flex shrink-0 items-center gap-1 rounded-full border px-4 py-2 text-sm font-medium", cat === c ? "border-navy-950 bg-navy-950 text-white" : "border-slate-300 bg-white text-navy-900")}
+              >
+                {c === "Favourites" && <Icons.star width={14} height={14} />}
+                {c}
+              </button>
+            ))}
+          </div>
+          <div className="mt-3 grid flex-1 auto-rows-min grid-cols-2 gap-3 overflow-y-auto pb-24 sm:grid-cols-3 xl:grid-cols-4 lg:pb-0">
+            {products.map((p) => {
+              const q = qtyIn(p.id);
+              const out = p.stock <= 0;
+              return (
+                <button
+                  key={p.id}
+                  onClick={() => !out && add(p.id)}
+                  disabled={out}
+                  className={cn(
+                    "relative flex h-28 flex-col justify-between rounded-xl border bg-white p-3 text-left shadow-sm transition",
+                    q ? "border-brand-600 ring-1 ring-brand-600" : "border-slate-200 hover:border-slate-300",
+                    out && "cursor-not-allowed opacity-60",
+                  )}
+                >
+                  <span className={cn("pr-6 font-medium", out && "text-slate-400")}>{p.name}</span>
+                  {q > 0 && <span className="absolute right-2 top-2 grid h-6 min-w-6 place-items-center rounded-full bg-brand-600 px-1.5 text-xs font-bold text-white">{q}</span>}
+                  <span className="flex items-end justify-between">
+                    <span className="text-lg font-bold tabular">{money(p.priceMinor)}</span>
+                    <span className={cn("text-sm", out ? "text-red-600" : "text-slate-500")}>{out ? "Out" : p.stock}</span>
+                  </span>
+                </button>
+              );
+            })}
+            {!products.length && <p className="col-span-full py-10 text-center text-slate-500">No products match.</p>}
+          </div>
+        </section>
+
+        <aside className="hidden w-[400px] shrink-0 border-l border-slate-200 lg:block">{cartPanel}</aside>
+      </div>
+
+      {/* Mobile cart */}
+      {!cartOpen && (
+        <button onClick={() => setCartOpen(true)} className="fixed inset-x-3 bottom-3 flex items-center justify-between rounded-xl bg-brand-600 px-5 py-4 font-semibold text-white shadow-lg lg:hidden">
+          <span>View sale · {itemCount} items</span>
+          <span className="tabular">{money(total)}</span>
+        </button>
+      )}
+      {cartOpen && <div className="fixed inset-0 z-40 lg:hidden">{cartPanel}</div>}
+
+      {paying && (
+        <PaymentModal
+          db={db}
+          totalMinor={total}
+          customer={customer ?? null}
+          onClose={() => setPaying(false)}
+          onComplete={(payments, changeCurrency) => {
+            try {
+              const sale = store.completeSale({ lines: cart, customerId, discountMinor: discountBad ? 0 : discountMinor, payments, changeCurrency, allowCredit: !!customerId });
+              setPaying(false);
+              setDone(sale);
+              return null;
+            } catch (e) {
+              return e instanceof Error ? e.message : "Could not complete the sale";
+            }
+          }}
+        />
+      )}
+
+      {done && (
+        <Modal
+          open
+          title="Sale complete"
+          onClose={() => {
+            setDone(null);
+            reset();
+          }}
+        >
+          {done.changeMinor > 0 && (
+            <div className="mb-4 text-center">
+              <div className="text-slate-500">Give change</div>
+              <div className="text-4xl font-bold tabular">{money(done.changeMinor, done.changeCurrency)}</div>
+            </div>
+          )}
+          {done.creditMinor > 0 && <p className="mb-3 text-center text-amber-700">{money(done.creditMinor)} put on {customer?.name}&apos;s account.</p>}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 py-3">
+            <Receipt db={db} sale={done} />
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <Button variant="secondary" size="lg" onClick={() => window.print()}>
+              Print receipt
+            </Button>
+            <Button
+              size="lg"
+              onClick={() => {
+                setDone(null);
+                reset();
+              }}
+            >
+              New sale
+            </Button>
+          </div>
+        </Modal>
+      )}
+
+      <Modal open={pickCustomer} onClose={() => setPickCustomer(false)} title="Choose customer">
+        <ul className="divide-y divide-slate-100">
+          {db.customers.map((c) => (
+            <li key={c.id}>
+              <button
+                className="flex w-full items-center justify-between py-3 text-left hover:bg-slate-50"
+                onClick={() => {
+                  setCustomerId(c.id);
+                  setPickCustomer(false);
+                }}
+              >
+                <span>
+                  <span className="block font-medium">{c.name}</span>
+                  <span className="text-sm text-slate-500">{c.phone}</span>
+                </span>
+                <span className="text-right text-sm">
+                  <span className="block">Owes {money(c.balanceMinor)}</span>
+                  <span className="text-slate-500">Limit {money(c.creditLimitMinor)}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 text-sm text-slate-500">
+          Add new customers on the{" "}
+          <Link className="underline" href="/customers">
+            Customers
+          </Link>{" "}
+          page.
+        </p>
+      </Modal>
+
+      <Modal open={showHeld} onClose={() => setShowHeld(false)} title="Held sales">
+        {!db.held.length ? (
+          <p className="text-slate-500">No sales are on hold.</p>
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {db.held.map((h) => (
+              <li key={h.id} className="flex items-center justify-between py-3">
+                <span>
+                  <span className="block font-medium">{h.label}</span>
+                  <span className="text-sm text-slate-500">{dateTime(h.at)}</span>
+                </span>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    if (cart.length && !confirm("Replace the current sale with this held sale?")) return;
+                    setCart(store.takeHeld(h.id));
+                    setShowHeld(false);
+                  }}
+                >
+                  Resume
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Modal>
+
+      {showShift && <ShiftModal db={db} shift={shift ?? null} onClose={() => setShowShift(false)} />}
+    </div>
+  );
+}

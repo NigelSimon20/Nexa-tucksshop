@@ -1,0 +1,136 @@
+"use client";
+
+import Link from "next/link";
+import { use, useState } from "react";
+import { Receipt } from "@/components/Receipt";
+import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Table, Td, attempt } from "@/components/ui";
+import { can, useShop } from "@/lib/data/store";
+import { userName } from "@/lib/data/selectors";
+import { dateLong, money } from "@/lib/format";
+
+export default function SaleDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const { db, me, voidSale } = useShop();
+  const sale = db.sales.find((s) => s.id === id);
+  const [voiding, setVoiding] = useState(false);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  if (!sale) return <Empty title="Sale not found" />;
+  const customer = sale.customerId ? db.customers.find((c) => c.id === sale.customerId) : null;
+  const cost = sale.items.reduce((s, i) => s + i.qty * i.unitCostMinor, 0);
+
+  const share = () => {
+    const lines = sale.items.map((i) => `${i.qty} × ${i.name} ${money(i.qty * i.unitPriceMinor)}`).join("\n");
+    const text = `${db.shop.name}\nReceipt ${sale.number}\n${lines}\nTotal ${money(sale.totalMinor)}\nThank you!`;
+    window.open(`https://wa.me/${customer ? customer.phone.replace(/^0/, "263").replace(/\s/g, "") : ""}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title={
+          <span className="flex items-center gap-2">
+            {sale.number} {sale.status === "voided" && <Badge tone="red">Voided</Badge>}
+          </span>
+        }
+        subtitle={`${dateLong(sale.at)} · ${userName(db, sale.cashierId)}`}
+        actions={
+          <>
+            <Link href="/sales" className="inline-flex h-10 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold">
+              All sales
+            </Link>
+            <Button variant="secondary" onClick={share}>
+              Send on WhatsApp
+            </Button>
+            <Button variant="secondary" onClick={() => window.print()}>
+              Print
+            </Button>
+            {sale.status === "completed" && can(me?.role, "manage") && (
+              <Button variant="danger" onClick={() => setVoiding(true)}>
+                Void sale
+              </Button>
+            )}
+          </>
+        }
+      />
+      {sale.status === "voided" && <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">Voided: {sale.voidReason}. Stock was returned to the shelf.</p>}
+      <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+        <div className="space-y-5">
+          <Card title="Items">
+            <Table head={["Product", "Qty", "Price", "Cost", "Line total"]} align={["left", "left", "left", "left", "right"]}>
+              {sale.items.map((i) => (
+                <tr key={i.productId}>
+                  <Td>{i.name}</Td>
+                  <Td className="tabular">{i.qty}</Td>
+                  <Td className="tabular">{money(i.unitPriceMinor)}</Td>
+                  <Td className="tabular text-slate-500">{money(i.unitCostMinor)}</Td>
+                  <Td className="text-right font-medium tabular">{money(i.qty * i.unitPriceMinor)}</Td>
+                </tr>
+              ))}
+            </Table>
+            <div className="mt-3 space-y-1 text-right text-sm">
+              {sale.discountMinor > 0 && <div>Discount: -{money(sale.discountMinor)}</div>}
+              <div className="text-lg font-bold">Total {money(sale.totalMinor)}</div>
+              <div className="text-slate-500">
+                Gross profit {money(Math.round(sale.totalMinor - cost))} · rate 1 USD = {sale.rate} ZiG
+              </div>
+            </div>
+          </Card>
+          <Card title="Payments">
+            <Table head={["Method", "Reference", "Amount"]} align={["left", "left", "right"]}>
+              {sale.payments.map((p, i) => (
+                <tr key={i}>
+                  <Td>{p.methodName}</Td>
+                  <Td className="font-mono text-xs">{p.reference ?? "—"}</Td>
+                  <Td className="text-right tabular">{money(p.amountMinor, p.currency)}</Td>
+                </tr>
+              ))}
+              {sale.changeMinor > 0 && (
+                <tr>
+                  <Td>Change given</Td>
+                  <Td />
+                  <Td className="text-right tabular">-{money(sale.changeMinor, sale.changeCurrency)}</Td>
+                </tr>
+              )}
+              {sale.creditMinor > 0 && (
+                <tr>
+                  <Td>On {customer?.name}&apos;s account</Td>
+                  <Td />
+                  <Td className="text-right tabular text-amber-700">{money(sale.creditMinor)}</Td>
+                </tr>
+              )}
+            </Table>
+          </Card>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-slate-100 py-4">
+          <Receipt db={db} sale={sale} />
+        </div>
+      </div>
+
+      <Modal open={voiding} onClose={() => setVoiding(false)} title={`Void ${sale.number}?`}>
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">Stock goes back on the shelf and any credit is taken off the customer&apos;s account. Hand back the money yourself.</p>
+          <ErrorText error={error} />
+          <Field label="Reason">
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Rang up twice" />
+          </Field>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setVoiding(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                if (reason.trim().length < 3) return setError("Give a reason");
+                if (attempt(() => voidSale(sale.id, reason.trim()), setError)) setVoiding(false);
+              }}
+            >
+              Void sale
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}
