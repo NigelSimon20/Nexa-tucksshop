@@ -31,11 +31,12 @@ export default function SubscriptionPage() {
     setSent(false);
     const amountMinor = amount ? parseMoney(amount) : currency === "USD" ? price : Math.round(price * (db.rates[0]?.rate ?? 1));
     if (Number.isNaN(amountMinor)) return setError("Enter the amount like 5 or 5.00");
-    if (attempt(() => submitSubscriptionPayment({ method, reference, months, currency, amountMinor }), setError)) {
+    void attempt(() => submitSubscriptionPayment({ method, reference, months, currency, amountMinor }), setError).then((ok) => {
+      if (!ok) return;
       setReference("");
       setAmount("");
       setSent(true);
-    }
+    });
   };
 
   return (
@@ -62,7 +63,11 @@ export default function SubscriptionPage() {
 
       <Card title="Pay for your subscription" className="mb-5">
         <ol className="mb-5 list-decimal space-y-1 pl-5 text-sm text-slate-700">
-          <li>Send the amount to EcoCash merchant 000000 (placeholder — set the real number before going live).</li>
+          <li>
+            {process.env.NEXT_PUBLIC_ECOCASH_MERCHANT
+              ? `Send the amount to EcoCash merchant ${process.env.NEXT_PUBLIC_ECOCASH_MERCHANT} (Infinity Nexa).`
+              : "Ask Infinity Nexa for the EcoCash merchant number or bank details, then send the amount."}
+          </li>
           <li>Enter the reference from the EcoCash or bank confirmation message below.</li>
           <li>Infinity Nexa checks the payment and extends your subscription. Paying early never loses days.</li>
         </ol>

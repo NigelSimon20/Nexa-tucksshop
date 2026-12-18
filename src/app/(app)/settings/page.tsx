@@ -12,7 +12,9 @@ export default function SettingsPage() {
   const [shop, setShop] = useState({ name: db.shop.name, phone: db.shop.phone, address: db.shop.address });
   const [s, setS] = useState(db.settings);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const current = db.rates[0];
+  const demoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 
   return (
     <div className="max-w-3xl space-y-5">
@@ -29,7 +31,7 @@ export default function SettingsPage() {
           <span className="block text-sm text-slate-700">New rate: 1 USD =</span>
           <div className="flex gap-2">
             <Input value={rate} onChange={(e) => setRateInput(e.target.value)} placeholder="e.g. 26.75" inputMode="decimal" className="w-44" />
-            <Button onClick={() => attempt(() => setRate(Number(rate)), setRateError) && setRateInput("")}>Set rate</Button>
+            <Button onClick={() => void attempt(() => setRate(Number(rate)), setRateError).then((ok) => ok && setRateInput(""))}>Set rate</Button>
           </div>
         </div>
         <div className="mt-4">
@@ -105,14 +107,19 @@ export default function SettingsPage() {
         </div>
       </Card>
 
+      <ErrorText error={saveError} />
       <div className="flex items-center gap-3">
         <Button
-          onClick={() => {
-            saveShop(shop);
-            saveSettings(s);
-            setSaved(true);
-            setTimeout(() => setSaved(false), 2500);
-          }}
+          onClick={() =>
+            void attempt(async () => {
+              await saveShop(shop);
+              await saveSettings(s);
+            }, setSaveError).then((ok) => {
+              if (!ok) return;
+              setSaved(true);
+              setTimeout(() => setSaved(false), 2500);
+            })
+          }
         >
           Save settings
         </Button>
@@ -126,7 +133,7 @@ export default function SettingsPage() {
             ["EcoCash", "Manual", "The cashier enters the EcoCash transaction reference. The same reference cannot be used for two sales."],
             ["OneMoney / InnBucks / bank cards", "Manual", "Recorded with a reference, like EcoCash."],
             ["ZIMRA fiscalisation (FDMS)", "Not available yet", "Nothing is sent to ZIMRA. Receipts say they are not fiscal tax invoices."],
-            ["Database", supabase ? "Supabase connected" : "Demo data", supabase ? "Supabase environment variables are set." : "Data is kept in this browser. Add your Supabase keys to .env.local to switch over (see README)."],
+            ["Database", supabase ? "Supabase connected" : "Not connected", supabase ? "Every till, phone and laptop of the shop shares the same data." : "Supabase environment variables are missing (see README)."],
           ].map(([name, badge, text]) => (
             <li key={name} className="py-3">
               <div className="flex items-center gap-2 font-semibold text-navy-900">
@@ -138,12 +145,14 @@ export default function SettingsPage() {
         </ul>
       </Card>
 
-      <Card title="Demo data">
-        <p className="mb-3 text-sm text-slate-600">Put the dummy shop back to how it started. Everything you changed in this browser is lost.</p>
-        <Button variant="danger" onClick={() => confirm("Reset all demo data?") && resetDemo()}>
-          Reset demo data
-        </Button>
-      </Card>
+      {demoMode && db.shop.code === process.env.NEXT_PUBLIC_DEMO_SHOP && (
+        <Card title="Demo data">
+          <p className="mb-3 text-sm text-slate-600">Put the demo shop back to how it started. Every change anyone made to the demo shop is lost.</p>
+          <Button variant="danger" onClick={() => confirm("Reset all demo data?") && void attempt(resetDemo, setSaveError)}>
+            Reset demo data
+          </Button>
+        </Card>
+      )}
     </div>
   );
 }
