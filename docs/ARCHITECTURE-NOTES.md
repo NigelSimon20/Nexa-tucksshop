@@ -99,9 +99,16 @@ Each phase ends with tests passing, one commit per bug, and a stop for your revi
 
 **Phase 6: Release checks.** Two-device rerun, CI green, backup and restore, and `docs/RELEASE-NOTES.md`.
 
-## Decisions needed before Phase 1
+## Decisions (agreed 2026-12-18)
 
-1. **Which Supabase project to build against.** The env vars are empty. Docker and the Supabase CLI (2.67) are installed, but the Docker daemon isn't running.
-2. **How demo mode works.** One option keeps the localStorage store as a second backend. The other makes demo mode a seeded demo shop in Supabase. The second gives one code path: the money logic exists only once in SQL, and the bundle carries no password.
-3. **How staff sign in.** Supabase Auth needs an email or phone. Staff today use a bare sign-in name, and many won't have email.
-4. **Platform console.** The `admin.` subdomain needs DNS and Vercel domain setup that I can't do from here. I'd build `/console` with its own login and TOTP 2FA now, and add the host-based routing when the domain exists.
+1. **Supabase:** build and test against a local Supabase (Supabase CLI + Docker). The hosted project is connected at the end; its keys go only in `.env.local`.
+2. **Demo mode:** a demo shop seeded in Supabase. Demo sign-in names appear on the login page only when `NEXT_PUBLIC_DEMO_MODE=true`. The localStorage store is removed, so there is one code path and no password in the bundle.
+3. **Staff sign-in:** shop code + sign-in name + password. Each staff member gets a hidden email behind the scenes (`<name>@<shop-code>.staff.invalid`), so nobody needs a real email and there are no SMS costs.
+4. **Platform console:** `/console` gets its own login with TOTP two-factor codes. It moves to the `admin.` subdomain once the domain is set up.
+
+## Phase 0 notes
+
+- The money actions moved from `store.tsx` to `src/lib/domain/actions.ts`, and the P&L maths moved from the reports page to `src/lib/domain/profit.ts`. Nothing they compute changed. The store calls them inside `commit()`.
+- `tests/domain/*`: Vitest characterisation tests. A test named "today (BUG-NN)" pins the current, wrong behaviour and must flip when that bug is fixed. `it.fails` marks the Phase 2 targets of the worked example.
+- `e2e/flows.spec.ts`: Playwright walk through the main flows on the demo seed.
+- `.github/workflows/ci.yml` runs lint, typecheck, Vitest, build and Playwright on every push and PR.
