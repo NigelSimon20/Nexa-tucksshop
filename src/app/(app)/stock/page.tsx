@@ -221,7 +221,7 @@ function AdjustModal({ onClose }: { onClose: () => void }) {
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={() => attempt(() => adjustStock({ productId, qty: sign * Math.abs(Number(qty) || 0), reason, note }), setError) && onClose()}>Save adjustment</Button>
+          <Button onClick={() => void attempt(() => adjustStock({ productId, qty: sign * Math.abs(Number(qty) || 0), reason, note }), setError).then((ok) => ok && onClose())}>Save adjustment</Button>
         </div>
       </div>
     </Modal>
@@ -259,7 +259,7 @@ function StockTakeModal({ onClose }: { onClose: () => void }) {
         </Button>
         <Button
           disabled={!entered.length}
-          onClick={() => attempt(() => recordStockTake(entered.map(([productId, v]) => ({ productId, counted: Number(v) || 0 }))), setError) && onClose()}
+          onClick={() => void attempt(() => recordStockTake(entered.map(([productId, v]) => ({ productId, counted: Number(v) || 0 }))), setError).then((ok) => ok && onClose())}
         >
           Save count ({entered.length})
         </Button>

@@ -6,7 +6,7 @@ import { money, parseMoney } from "@/lib/format";
 
 export const PAYMENT_LABELS = ["Cash (USD)", "Cash (ZiG)", "EcoCash (USD)", "EcoCash (ZiG)", "Bank transfer"];
 
-export function PayModal({ title, max, onClose, onPay, methods }: { title: string; max: number; onClose: () => void; onPay: (amountMinor: number, method: string) => void; methods?: string[] }) {
+export function PayModal({ title, max, onClose, onPay, methods }: { title: string; max: number; onClose: () => void; onPay: (amountMinor: number, method: string) => unknown; methods?: string[] }) {
   const [amount, setAmount] = useState((max / 100).toFixed(2));
   const [method, setMethod] = useState(methods?.[0] ?? "Cash (USD)");
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +31,7 @@ export function PayModal({ title, max, onClose, onPay, methods }: { title: strin
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={() => attempt(() => onPay(parseMoney(amount), method), setError) && onClose()}>Record payment</Button>
+          <Button onClick={() => void attempt(() => onPay(parseMoney(amount), method), setError).then((ok) => ok && onClose())}>Record payment</Button>
         </div>
       </div>
     </Modal>

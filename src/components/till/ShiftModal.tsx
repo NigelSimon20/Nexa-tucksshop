@@ -18,8 +18,7 @@ export function ShiftModal({ db, shift, onClose }: { db: DB; shift: Shift | null
   const submit = () => {
     const amounts = { USD: read(usd), ZWG: read(zwg) };
     if (Number.isNaN(amounts.USD) || Number.isNaN(amounts.ZWG)) return setError("Enter amounts like 10 or 10.50");
-    const ok = attempt(() => (shift ? closeShift(shift.id, amounts, expected!) : openShift(amounts)), setError);
-    if (ok) onClose();
+    void attempt(() => (shift ? closeShift(shift.id, amounts, expected!) : openShift(amounts)), setError).then((ok) => ok && onClose());
   };
 
   return (

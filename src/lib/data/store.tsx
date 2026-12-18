@@ -1,327 +1,426 @@
 "use client";
 
-// The single data layer for the app. Today it keeps dummy data in the browser (localStorage).
-// Every page reads and writes through useStore(), so connecting Supabase means replacing the
-// bodies of the actions below with Supabase queries — the pages do not need to change.
-// See README.md → "Connecting Supabase".
+// The app's data layer. Pages read `db` (the shop's data in the shape of src/lib/types.ts) and call
+// actions. Since Phase 1 everything lives in Supabase:
+// - Reads come from tables and views limited by Row Level Security to the user's shop and role.
+// - Every write is a database function (RPC) that checks the role and runs in one transaction.
+// - Realtime tells every open device which parts changed (shop_changes), and they reload those parts,
+//   so a sale on one till shows on the owner's laptop within a second or two.
+// - A sale made while the connection is down goes into an IndexedDB outbox and is uploaded later;
+//   its client_tx_id makes the upload safe to repeat.
 
 import { useSyncExternalStore, type ReactNode } from "react";
-import type {
-  Currency,
-  Customer,
-  DB,
-  Expense,
-  Product,
-  Role,
-  Sale,
-  Settings,
-  Shop,
-  StockAdjustment,
-  Supplier,
-  User,
-} from "../types";
-import { createSeed, DB_VERSION, DEMO_PASSWORD } from "./seed";
+import type { RealtimeChannel } from "@supabase/supabase-js";
+import type { Currency, Customer, DB, Expense, Product, Role, Sale, Settings, Shop, StockAdjustment, Supplier, User } from "../types";
 import * as domain from "../domain/actions";
-import { UserError, pad, type CartLine, type CompleteSaleInput } from "../domain/actions";
+import { UserError, type CartLine, type CompleteSaleInput } from "../domain/actions";
+import { getSupabase, isSupabaseConfigured } from "../supabase/client";
+import { ALL_TOPICS, EMPTY_DB, loadTopics, type Topic } from "./remote";
+import { addToOutbox, isNetworkError, listOutbox, removeFromOutbox, updateOutbox, type OutboxItem } from "./outbox";
 
 export { UserError };
 export type { CartLine, CompleteSaleInput } from "../domain/actions";
-import { harareDate } from "../format";
-import { isSupabaseConfigured } from "../supabase/client";
 
-const DB_KEY = "nexa-demo-db";
-const SESSION_KEY = "nexa-demo-session";
+export type Session = { kind: "shop"; userId: string; shopId: string } | { kind: "platform"; userId: string; name: string };
 
-export type Session = { kind: "shop"; userId: string } | { kind: "platform"; name: string };
-
-const uid = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : Math.random().toString(36).slice(2));
-const nowIso = () => new Date().toISOString();
-
-
-// ---------- External store (browser only) ----------
-// Kept outside React so every action reads the latest data synchronously, even several in one event.
-type State = { db: DB | null; session: Session | null };
-let state: State = { db: null, session: null };
-let loaded = false;
-const listeners = new Set<() => void>();
-const SERVER_STATE: State = { db: null, session: null };
-
-function loadOnce() {
-  if (loaded || typeof window === "undefined") return;
-  loaded = true;
-  let db: DB | null = null;
-  let session: Session | null = null;
-  try {
-    const raw = localStorage.getItem(DB_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as DB;
-      if (parsed.version === DB_VERSION) db = parsed;
-    }
-    const s = localStorage.getItem(SESSION_KEY);
-    if (s) session = JSON.parse(s) as Session;
-  } catch {
-    /* fall through to a fresh seed */
-  }
-  state = { db: db ?? createSeed(), session };
+interface State {
+  db: DB | null;
+  session: Session | null;
+  ready: boolean;
+  outbox: { pending: number; failed: OutboxItem[] };
 }
+
+const INITIAL: State = { db: null, session: null, ready: false, outbox: { pending: 0, failed: [] } };
+let state: State = INITIAL;
+const listeners = new Set<() => void>();
 
 function setState(patch: Partial<State>) {
   state = { ...state, ...patch };
-  if (patch.db) localStorage.setItem(DB_KEY, JSON.stringify(patch.db));
-  if ("session" in patch) {
-    if (patch.session) localStorage.setItem(SESSION_KEY, JSON.stringify(patch.session));
-    else localStorage.removeItem(SESSION_KEY);
-  }
   listeners.forEach((l) => l());
 }
-
 function subscribe(l: () => void) {
+  start();
   listeners.add(l);
   return () => listeners.delete(l);
 }
-function getSnapshot() {
-  loadOnce();
-  return state;
+const getSnapshot = () => state;
+const getServerSnapshot = () => INITIAL;
+
+const uid = () => crypto.randomUUID();
+const nowIso = () => new Date().toISOString();
+
+// ---------- Errors ----------
+
+function toUserError(e: unknown): UserError {
+  if (e instanceof UserError) return e;
+  if (isNetworkError(e)) return new UserError("No connection to the server. Check the internet and try again.");
+  const err = e as { code?: string; message?: string };
+  if (err?.code === "42501") return new UserError("You are not allowed to do that.");
+  return new UserError(err?.message ?? String(e));
 }
-const getServerSnapshot = () => SERVER_STATE;
+
+// ---------- Loading and live updates ----------
+
+let started = false;
+let booting: Promise<void> | null = null;
+let channel: RealtimeChannel | null = null;
+let currentUser: string | null = null;
+
+function start() {
+  if (started || typeof window === "undefined" || !isSupabaseConfigured()) return;
+  started = true;
+  const sb = getSupabase();
+  void boot();
+  sb.auth.onAuthStateChange((event, session) => {
+    // Supabase advises not to await other Supabase calls inside this callback.
+    setTimeout(() => {
+      if (event === "SIGNED_OUT") {
+        currentUser = null;
+        void channel?.unsubscribe();
+        channel = null;
+        setState({ ...INITIAL, ready: true });
+      } else if (session && session.user.id !== currentUser) {
+        void boot();
+      }
+    }, 0);
+  });
+  window.addEventListener("online", () => void flushOutbox());
+  window.setInterval(() => void flushOutbox(), 30_000);
+}
+
+function boot(): Promise<void> {
+  booting ??= (async () => {
+    try {
+      const sb = getSupabase();
+      const {
+        data: { session },
+      } = await sb.auth.getSession();
+      if (!session) {
+        setState({ ...INITIAL, ready: true });
+        return;
+      }
+      currentUser = session.user.id;
+      const { data: m } = await sb.from("memberships").select("shop_id").eq("user_id", session.user.id).eq("status", "active").maybeSingle();
+      if (m) {
+        const shopId = String(m.shop_id);
+        const parts = await loadTopics(sb, shopId);
+        setState({ db: { ...EMPTY_DB, ...parts } as DB, session: { kind: "shop", userId: session.user.id, shopId }, ready: true });
+        listen(shopId);
+        await refreshOutbox();
+        void flushOutbox();
+        return;
+      }
+      const { data: admin } = await sb.from("platform_admins").select("full_name").eq("user_id", session.user.id).maybeSingle();
+      setState({ db: null, session: admin ? { kind: "platform", userId: session.user.id, name: String(admin.full_name) } : null, ready: true });
+    } catch (e) {
+      console.error("Loading the shop failed", e);
+      setState({ ready: true });
+    } finally {
+      booting = null;
+    }
+  })();
+  return booting;
+}
+
+let queued = new Set<Topic>();
+let waiting: (() => void)[] = [];
+let timer: ReturnType<typeof setTimeout> | null = null;
+let loading = false;
 
 /**
- * Apply a change to a copy of the database and keep it only if fn does not throw.
- * Throw UserError inside fn to reject the change with a message for the user.
+ * Reload some parts of the shop's data. Calls within 150 ms are combined, and only one load runs at
+ * a time: a load that started before a change could otherwise finish after a newer one and put the
+ * old rows back. Resolves once a load that started after this call has finished.
  */
-function commit<T>(fn: (draft: DB) => T): T {
-  if (!state.db) throw new UserError("Still loading");
-  const draft = structuredClone(state.db);
-  const result = fn(draft);
-  setState({ db: draft });
-  return result;
+function reload(topics: Topic[]): Promise<void> {
+  topics.forEach((t) => queued.add(t));
+  return new Promise((resolve) => {
+    waiting.push(resolve);
+    scheduleReload();
+  });
 }
-const mutate = commit;
-const setDb = (db: DB) => setState({ db });
-const saveSession = (session: Session | null) => setState({ session });
+
+function scheduleReload() {
+  if (timer || loading || !queued.size) return;
+  timer = setTimeout(() => void runReload(), 150);
+}
+
+async function runReload() {
+  timer = null;
+  loading = true;
+  const want = [...queued];
+  const done = waiting;
+  queued = new Set();
+  waiting = [];
+  const s = state.session;
+  try {
+    if (s?.kind === "shop" && state.db) {
+      const parts = await loadTopics(getSupabase(), s.shopId, want);
+      if (state.db) setState({ db: { ...state.db, ...parts } });
+    }
+  } catch (e) {
+    console.warn("Reload failed", e);
+  } finally {
+    loading = false;
+    done.forEach((r) => r());
+    scheduleReload();
+  }
+}
+
+function listen(shopId: string) {
+  void channel?.unsubscribe();
+  channel = getSupabase()
+    .channel(`shop-${shopId}`)
+    .on("postgres_changes", { event: "*", schema: "public", table: "shop_changes", filter: `shop_id=eq.${shopId}` }, (payload) => {
+      const topic = (payload.new as { topic?: Topic })?.topic;
+      if (topic) void reload([topic]);
+    })
+    .subscribe((status) => {
+      // After a reconnect we may have missed changes: reload everything once.
+      if (status === "SUBSCRIBED" && state.db) void reload(ALL_TOPICS);
+    });
+}
+
+// ---------- Outbox ----------
+
+async function refreshOutbox() {
+  const s = state.session;
+  if (s?.kind !== "shop") return;
+  const items = await listOutbox(s.shopId);
+  setState({ outbox: { pending: items.filter((i) => !i.error).length, failed: items.filter((i) => i.error) } });
+}
+
+let flushing = false;
+async function flushOutbox() {
+  const s = state.session;
+  if (flushing || s?.kind !== "shop" || (typeof navigator !== "undefined" && !navigator.onLine)) return;
+  flushing = true;
+  try {
+    for (const item of await listOutbox(s.shopId)) {
+      if (item.error) continue;
+      const { error } = await getSupabase().rpc("complete_sale", { p: item.payload });
+      if (!error) await removeFromOutbox(item.clientTxId);
+      else if (isNetworkError(error)) break;
+      else await updateOutbox({ ...item, attempts: item.attempts + 1, error: toUserError(error).message });
+    }
+  } finally {
+    flushing = false;
+    await refreshOutbox();
+    void reload(["sales", "products", "customers", "notifications"]);
+  }
+}
+
+// ---------- Calling the database ----------
+
+async function rpc<T = void>(fn: string, args: Record<string, unknown>, topics: Topic[]): Promise<T> {
+  let res;
+  try {
+    res = await getSupabase().rpc(fn, args);
+  } catch (e) {
+    throw toUserError(e);
+  }
+  if (res.error) throw toUserError(res.error);
+  await reload(topics);
+  return res.data as T;
+}
+
+async function post<T = Record<string, unknown>>(url: string, body: Record<string, unknown>): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  } catch (e) {
+    throw toUserError(e);
+  }
+  const data = (await r.json().catch(() => ({}))) as T & { error?: string };
+  if (!r.ok) throw new UserError(data.error ?? "Something went wrong. Try again.");
+  return data;
+}
+
+function saleFromJson(j: Record<string, unknown>): Sale {
+  const sale = j as unknown as Sale;
+  return { ...sale, rate: Number(sale.rate), items: sale.items.map((i) => ({ ...i, unitCostMinor: Number(i.unitCostMinor ?? 0) })) };
+}
 
 function useStoreValue() {
-  const { db, session } = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
-  const me: User | null = db && session?.kind === "shop" ? db.users.find((u) => u.id === session.userId) ?? null : null;
-
-  const ctx: domain.Ctx = { me, now: nowIso, uid };
+  const { db, session, ready, outbox } = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const me: User | null = db && session?.kind === "shop" ? (db.users.find((u) => u.id === session.userId) ?? null) : null;
 
   const actions = {
     // ---------- Auth ----------
-    signIn(login: string, password: string): Session {
-      if (!db) throw new UserError("Still loading");
-      const l = login.trim().toLowerCase();
-      if (password !== DEMO_PASSWORD) throw new UserError(`Wrong sign-in name or password. Demo password is "${DEMO_PASSWORD}".`);
-      if (l === "admin" || l === "rudo") {
-        const s: Session = { kind: "platform", name: "Rudo Admin" };
-        saveSession(s);
-        return s;
-      }
-      const u = db.users.find((x) => x.login === l || x.phone?.replace(/\s/g, "") === l.replace(/\s/g, ""));
-      if (!u) throw new UserError("Wrong sign-in name or password.");
-      if (u.status !== "active") throw new UserError("This account has been disabled by the shop owner.");
-      commit((d) => {
-        d.users.find((x) => x.id === u.id)!.lastLoginAt = nowIso();
-      });
-      const s: Session = { kind: "shop", userId: u.id };
-      saveSession(s);
-      return s;
+    async signIn(shopCode: string, login: string, password: string): Promise<void> {
+      await post("/api/auth/sign-in", { shopCode, login, password });
     },
-    signOut() {
-      saveSession(null);
+    async signOut() {
+      await getSupabase().auth.signOut();
+      // A full page load, not router.push: it clears every bit of the previous user's data from memory.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.href = "/login";
     },
-    signUp(input: { shopName: string; ownerName: string; phone: string; login: string }) {
-      const fresh = createSeed();
-      fresh.shop = { ...fresh.shop, name: input.shopName, phone: input.phone, code: input.shopName.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 24) + "-demo", address: "" };
-      fresh.users = [{ id: "u-owner", fullName: input.ownerName, login: input.login.toLowerCase(), phone: input.phone, role: "owner", status: "active", lastLoginAt: nowIso() }];
-      fresh.sales = [];
-      fresh.movements = [];
-      fresh.customerLedger = [];
-      fresh.customers = fresh.customers.map((c) => ({ ...c, balanceMinor: 0 }));
-      fresh.receipts = [];
-      fresh.suppliers = fresh.suppliers.map((s) => ({ ...s, balanceMinor: 0 }));
-      fresh.expenses = [];
-      fresh.shifts = [];
-      fresh.subscriptionPayments = fresh.subscriptionPayments.filter((p) => p.shopId !== "shop-1");
-      fresh.counters = { sale: 0, grn: 0, expense: 0, shift: 0, adjustment: 0, stockTake: 0 };
-      setDb(fresh);
-      saveSession({ kind: "shop", userId: "u-owner" });
+    async signUp(input: { shopName: string; ownerName: string; phone: string; login: string; password: string; rate: number }): Promise<{ shopCode: string }> {
+      return post<{ shopCode: string }>("/api/auth/sign-up", input);
     },
-    resetDemo() {
-      setDb(createSeed());
+    async changePassword(current: string, next: string) {
+      await post("/api/auth/change-password", { current, next });
+      await getSupabase().auth.refreshSession();
+    },
+    async resetDemo() {
+      await post("/api/demo/reset", {});
+      await reload(ALL_TOPICS);
     },
 
     // ---------- Till ----------
-    completeSale(input: CompleteSaleInput): Sale {
-      return commit((d) => domain.completeSale(d, ctx, input));
+    async completeSale(input: CompleteSaleInput): Promise<Sale & { pending?: boolean }> {
+      if (session?.kind !== "shop" || !db) throw new UserError("Sign in first");
+      const clientTxId = uid();
+      const payload = {
+        client_tx_id: clientTxId,
+        lines: input.lines.map((l) => ({ product_id: l.productId, qty: l.qty })),
+        customer_id: input.customerId,
+        discount_minor: input.discountMinor,
+        payments: input.payments.map((p) => ({ method_id: p.methodId, amount_minor: p.amountMinor, reference: p.reference ?? null })),
+        change_currency: input.changeCurrency,
+        allow_credit: input.allowCredit,
+      };
+      try {
+        const { data, error } = await getSupabase().rpc("complete_sale", { p: payload });
+        if (error) throw error;
+        void reload(["sales", "products", "customers", "notifications"]);
+        return saleFromJson(data as Record<string, unknown>);
+      } catch (e) {
+        if (!isNetworkError(e)) throw toUserError(e);
+        // Offline: check the sale against the data we have, keep it in the outbox, show a provisional receipt.
+        const draft = structuredClone(db);
+        const sale = domain.completeSale(draft, { me, now: nowIso, uid }, input);
+        await addToOutbox({ clientTxId, shopId: session.shopId, payload, createdAt: nowIso(), attempts: 0 });
+        setState({ db: draft });
+        await refreshOutbox();
+        return { ...sale, id: clientTxId, number: "Not uploaded yet", pending: true };
+      }
     },
-    voidSale(id: string, reason: string) {
-      commit((d) => domain.voidSale(d, ctx, id, reason));
+    async retryOutbox(clientTxId?: string) {
+      if (session?.kind !== "shop") return;
+      for (const item of await listOutbox(session.shopId))
+        if (!clientTxId || item.clientTxId === clientTxId) await updateOutbox({ ...item, error: undefined });
+      await flushOutbox();
     },
-    holdCart(lines: CartLine[], label: string) {
-      mutate((d) => {
-        d.held.push({ id: uid(), at: nowIso(), label, lines });
-      });
+    async discardOutbox(clientTxId: string) {
+      await removeFromOutbox(clientTxId);
+      await refreshOutbox();
     },
-    takeHeld(id: string): CartLine[] {
-      return commit((d) => {
-        const h = d.held.find((x) => x.id === id);
-        d.held = d.held.filter((x) => x.id !== id);
-        return h?.lines ?? [];
-      });
+    async voidSale(id: string, reason: string) {
+      await rpc("void_sale", { p_id: id, p_reason: reason }, ["sales", "products", "customers"]);
+    },
+    async holdCart(lines: CartLine[], label: string) {
+      await rpc("hold_cart", { p_lines: lines, p_label: label }, ["held"]);
+    },
+    async takeHeld(id: string): Promise<CartLine[]> {
+      return rpc<CartLine[]>("take_held", { p_id: id }, ["held"]);
     },
 
     // ---------- Products & stock ----------
-    saveProduct(p: Omit<Product, "id" | "sku"> & { id?: string }) {
-      commit((d) => {
-        if (d.products.some((x) => x.barcode && x.barcode === p.barcode && x.id !== p.id)) throw new UserError("Another product already has this barcode");
-        if (p.id) {
-          const i = d.products.findIndex((x) => x.id === p.id);
-          d.products[i] = { ...d.products[i]!, ...p, id: p.id };
-        } else {
-          const n = d.products.length + 1;
-          d.products.push({ ...p, id: uid(), sku: `P-${n.toString().padStart(5, "0")}` });
-        }
-        if (!d.categories.includes(p.category)) d.categories.push(p.category);
-      });
+    async saveProduct(p: Omit<Product, "id" | "sku"> & { id?: string }) {
+      await rpc(
+        "save_product",
+        {
+          p: {
+            id: p.id ?? null, barcode: p.barcode, name: p.name, category: p.category, price_minor: p.priceMinor, avg_cost_minor: p.avgCostMinor,
+            stock: p.stock, reorder_at: p.reorderAt, unit: p.unit, favourite: p.favourite, active: p.active,
+          },
+        },
+        ["products"],
+      );
     },
-    toggleFavourite(id: string) {
-      mutate((d) => {
-        const p = d.products.find((x) => x.id === id);
-        if (p) p.favourite = !p.favourite;
-      });
+    async toggleFavourite(id: string) {
+      await rpc("toggle_favourite", { p_id: id }, ["products"]);
     },
-    adjustStock(a: Omit<StockAdjustment, "id" | "number" | "at" | "userId">) {
-      commit((d) => domain.adjustStock(d, ctx, a));
+    async adjustStock(a: Omit<StockAdjustment, "id" | "number" | "at" | "userId">) {
+      await rpc("adjust_stock", { p: { product_id: a.productId, qty: a.qty, reason: a.reason, note: a.note } }, ["products", "stock"]);
     },
-    recordStockTake(lines: { productId: string; counted: number }[]) {
-      commit((d) => domain.recordStockTake(d, ctx, lines));
+    async recordStockTake(lines: { productId: string; counted: number }[]) {
+      await rpc("record_stock_take", { p_lines: lines.map((l) => ({ product_id: l.productId, counted: l.counted })) }, ["products", "stock"]);
     },
 
     // ---------- Buying ----------
-    receiveStock(input: domain.ReceiveStockInput) {
-      commit((d) => domain.receiveStock(d, ctx, input));
+    async receiveStock(input: domain.ReceiveStockInput) {
+      await rpc(
+        "receive_stock",
+        { p: { supplier_id: input.supplierId, invoice_ref: input.invoiceRef, paid: input.paid, items: input.items.map((i) => ({ product_id: i.productId, qty: i.qty, unit_cost_minor: i.unitCostMinor })) } },
+        ["products", "stock", "buying"],
+      );
     },
-    saveSupplier(s: Omit<Supplier, "id" | "balanceMinor"> & { id?: string }) {
-      commit((d) => {
-        if (s.id) Object.assign(d.suppliers.find((x) => x.id === s.id)!, s);
-        else d.suppliers.push({ ...s, id: uid(), balanceMinor: 0 });
-      });
+    async saveSupplier(s: Omit<Supplier, "id" | "balanceMinor"> & { id?: string }) {
+      await rpc("save_supplier", { p: { id: s.id ?? null, name: s.name, phone: s.phone } }, ["buying"]);
     },
-    paySupplier(id: string, amountMinor: number) {
-      commit((d) => domain.paySupplier(d, id, amountMinor));
+    async paySupplier(id: string, amountMinor: number) {
+      await rpc("pay_supplier", { p_id: id, p_amount: amountMinor }, ["buying"]);
     },
 
     // ---------- Customers ----------
-    saveCustomer(c: Omit<Customer, "id" | "balanceMinor" | "lastPaymentAt"> & { id?: string }) {
-      commit((d) => {
-        if (c.id) Object.assign(d.customers.find((x) => x.id === c.id)!, c);
-        else d.customers.push({ ...c, id: uid(), balanceMinor: 0, lastPaymentAt: null });
-      });
+    async saveCustomer(c: Omit<Customer, "id" | "balanceMinor" | "lastPaymentAt"> & { id?: string }) {
+      await rpc("save_customer", { p: { id: c.id ?? null, name: c.name, phone: c.phone, credit_limit_minor: c.creditLimitMinor } }, ["customers"]);
     },
-    receiveCustomerPayment(id: string, amountMinor: number, method: string) {
-      commit((d) => domain.receiveCustomerPayment(d, ctx, id, amountMinor, method));
+    async receiveCustomerPayment(id: string, amountMinor: number, method: string) {
+      await rpc("receive_customer_payment", { p_id: id, p_amount: amountMinor, p_method: method }, ["customers"]);
     },
 
     // ---------- Money ----------
-    recordExpense(e: Omit<Expense, "id" | "number" | "status">) {
-      commit((d) => domain.recordExpense(d, ctx, e));
+    async recordExpense(e: Omit<Expense, "id" | "number" | "status">) {
+      await rpc(
+        "record_expense",
+        { p: { date: e.date, category: e.category, description: e.description, currency: e.currency, amount_minor: e.amountMinor, method: e.method, reference: e.reference } },
+        ["expenses"],
+      );
     },
-    voidExpense(id: string, reason: string) {
-      mutate((d) => {
-        const e = d.expenses.find((x) => x.id === id);
-        if (e) {
-          e.status = "voided";
-          e.voidReason = reason;
-        }
-      });
+    async voidExpense(id: string, reason: string) {
+      await rpc("void_expense", { p_id: id, p_reason: reason }, ["expenses"]);
     },
-    openShift(float: Record<Currency, number>) {
-      commit((d) => {
-        if (!me) throw new UserError("Sign in first");
-        if (d.shifts.some((s) => s.status === "open" && s.cashierId === me.id)) throw new UserError("You already have an open shift");
-        d.counters.shift = (d.counters.shift ?? 0) + 1;
-        d.shifts.unshift({ id: uid(), number: `MAIN-SH-${pad(d.counters.shift)}`, cashierId: me.id, openedAt: nowIso(), closedAt: null, float, counted: null, expected: null, status: "open" });
-      });
+    async openShift(float: Record<Currency, number>) {
+      await rpc("open_shift", { p_float_usd: float.USD, p_float_zwg: float.ZWG }, ["shifts"]);
     },
-    closeShift(id: string, counted: Record<Currency, number>, expected: Record<Currency, number>) {
-      commit((d) => {
-        const s = d.shifts.find((x) => x.id === id)!;
-        s.status = "closed";
-        s.closedAt = nowIso();
-        s.counted = counted;
-        s.expected = expected;
-      });
+    async closeShift(id: string, counted: Record<Currency, number>, expected: Record<Currency, number>) {
+      await rpc("close_shift", { p_id: id, p_counted_usd: counted.USD, p_counted_zwg: counted.ZWG, p_expected_usd: expected.USD, p_expected_zwg: expected.ZWG }, ["shifts"]);
     },
 
     // ---------- Settings ----------
-    setRate(rate: number) {
-      commit((d) => domain.setRate(d, ctx, rate));
+    async setRate(rate: number) {
+      await rpc("set_rate", { p_rate: rate }, ["rates"]);
     },
-    saveShop(s: Pick<Shop, "name" | "phone" | "address">) {
-      mutate((d) => Object.assign(d.shop, s));
+    async saveShop(s: Pick<Shop, "name" | "phone" | "address">) {
+      await rpc("save_shop", { p: s }, ["shop"]);
     },
-    saveSettings(s: Settings) {
-      mutate((d) => {
-        d.settings = s;
-      });
+    async saveSettings(s: Settings) {
+      await rpc("save_settings", { p: s }, ["shop"]);
     },
-    markRead(id?: string) {
-      mutate((d) => d.notifications.forEach((n) => (!id || n.id === id) && (n.read = true)));
+    async markRead(id?: string) {
+      await rpc("mark_read", { p_id: id ?? null }, ["notifications"]);
     },
 
-    // ---------- Staff ----------
-    addUser(u: { fullName: string; login: string; phone: string; role: Role }) {
-      commit((d) => {
-        if (d.users.some((x) => x.login === u.login)) throw new UserError("That sign-in name is taken");
-        if (d.users.filter((x) => x.status === "active").length >= 2) throw new UserError("The Tuckshop plan allows 2 users. Disable someone first.");
-        d.users.push({ ...u, phone: u.phone || null, id: uid(), status: "active", lastLoginAt: null });
-      });
+    // ---------- Staff (server routes: they create sign-ins) ----------
+    async addUser(u: { fullName: string; login: string; phone: string; role: Role }): Promise<{ tempPassword: string }> {
+      const r = await post<{ tempPassword: string }>("/api/staff", { action: "add", ...u });
+      await reload(["staff"]);
+      return r;
     },
-    updateUser(id: string, patch: Partial<Pick<User, "role" | "status">>) {
-      commit((d) => {
-        const u = d.users.find((x) => x.id === id)!;
-        if (patch.status === "active" && u.status !== "active" && d.users.filter((x) => x.status === "active").length >= 2)
-          throw new UserError("The Tuckshop plan allows 2 users.");
-        Object.assign(u, patch);
-      });
+    async updateUser(id: string, patch: Partial<Pick<User, "role" | "status">>) {
+      await post("/api/staff", { action: "update", userId: id, ...patch });
+      await reload(["staff"]);
+    },
+    async resetPassword(id: string): Promise<{ tempPassword: string }> {
+      return post<{ tempPassword: string }>("/api/staff", { action: "reset", userId: id });
     },
 
     // ---------- Subscription ----------
-    submitSubscriptionPayment(p: { method: string; reference: string; months: number; currency: Currency; amountMinor: number }) {
-      commit((d) => {
-        if (!p.reference.trim()) throw new UserError("Enter the payment reference");
-        if (d.subscriptionPayments.some((x) => x.reference === p.reference.trim())) throw new UserError("That reference has already been sent");
-        d.subscriptionPayments.unshift({ ...p, reference: p.reference.trim(), id: uid(), shopId: d.shop.id, at: nowIso(), status: "pending" });
-      });
-    },
-    reviewSubscriptionPayment(id: string, ok: boolean) {
-      commit((d) => {
-        const p = d.subscriptionPayments.find((x) => x.id === id)!;
-        p.status = ok ? "confirmed" : "rejected";
-        if (ok && p.shopId === d.shop.id) {
-          const base = d.shop.trialEndsAt > harareDate() ? d.shop.trialEndsAt : harareDate();
-          const end = new Date(`${base}T12:00:00Z`);
-          end.setUTCMonth(end.getUTCMonth() + p.months);
-          d.shop.trialEndsAt = end.toISOString().slice(0, 10);
-          d.shop.subscriptionStatus = "active";
-        }
-        const shop = d.platformShops.find((s) => s.id === p.shopId);
-        if (ok && shop) shop.subscriptionStatus = "active";
-      });
+    async submitSubscriptionPayment(p: { method: string; reference: string; months: number; currency: Currency; amountMinor: number }) {
+      await rpc("submit_subscription_payment", { p: { method: p.method, reference: p.reference, months: p.months, currency: p.currency, amount_minor: p.amountMinor } }, ["subscription"]);
     },
   };
 
-  return { db, session, me, ready: db !== null, supabase: isSupabaseConfigured(), ...actions };
+  return { db, session, me, ready, outbox, supabase: isSupabaseConfigured(), ...actions };
 }
 
 type Store = ReturnType<typeof useStoreValue>;
 
-/**
- * Kept so the app has one place to add Supabase auth listeners later. The store itself lives outside
- * React; each component subscribes on its own (see useStore), so it hydrates against the server
- * snapshot and never mismatches the prerendered HTML.
- */
+/** Kept so the root layout does not change; the store lives outside React. */
 export function StoreProvider({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }

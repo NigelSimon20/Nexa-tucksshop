@@ -124,11 +124,11 @@ function ReceiveModal({ preselect, onClose }: { preselect: string[]; onClose: ()
   const total = lines.reduce((s, l) => s + (Number(l.qty) || 0) * (parseMoney(l.cost) || 0), 0);
 
   const save = () =>
-    attempt(() => {
+    void attempt(async () => {
       const items = lines.map((l) => ({ productId: l.productId, qty: Number(l.qty) || 0, unitCostMinor: parseMoney(l.cost) }));
       if (items.some((i) => !i.productId || i.qty <= 0 || Number.isNaN(i.unitCostMinor))) throw new Error("Each line needs a product, a quantity and a cost");
-      receiveStock({ supplierId, invoiceRef, items, paid });
-    }, setError) && onClose();
+      await receiveStock({ supplierId, invoiceRef, items, paid });
+    }, setError).then((ok) => ok && onClose());
 
   return (
     <Modal open onClose={onClose} title="Receive stock" wide>
@@ -211,7 +211,7 @@ function SupplierModal({ supplier, onClose }: { supplier: Supplier | null; onClo
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={() => attempt(() => (name.trim() ? saveSupplier({ id: supplier?.id, name: name.trim(), phone }) : (() => { throw new Error("Enter a name"); })()), setError) && onClose()}>Save</Button>
+          <Button onClick={() => void attempt(() => (name.trim() ? saveSupplier({ id: supplier?.id, name: name.trim(), phone }) : (() => { throw new Error("Enter a name"); })()), setError).then((ok) => ok && onClose())}>Save</Button>
         </div>
       </div>
     </Modal>

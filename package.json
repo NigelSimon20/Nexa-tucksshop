@@ -8,13 +8,21 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --project unit",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "seed:demo": "tsx scripts/seed-demo.mts",
+    "import:shop": "tsx scripts/import-shop.mts",
+    "create:admin": "tsx scripts/create-platform-admin.mts",
+    "db:reset": "supabase db reset",
+    "test:db": "vitest run --project db",
+    "check:bundle": "tsx scripts/check-bundle.mts",
+    "db:start": "supabase start -x imgproxy,vector,logflare,edge-runtime,supavisor"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.1",
+    "idb-keyval": "^6.3.0",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1"
@@ -28,6 +36,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
     "typescript": "^5",
     "vitest": "^5.1.2"
   }

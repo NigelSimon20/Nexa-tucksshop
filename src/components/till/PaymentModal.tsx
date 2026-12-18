@@ -22,12 +22,13 @@ export function PaymentModal({
   customer: Customer | null;
   onClose: () => void;
   /** Returns an error message, or null on success. */
-  onComplete: (payments: (SalePayment & { requiresRef?: boolean })[], changeCurrency: Currency) => string | null;
+  onComplete: (payments: (SalePayment & { requiresRef?: boolean })[], changeCurrency: Currency) => Promise<string | null>;
 }) {
   const rate = db.rates[0]?.rate ?? 1;
   const [lines, setLines] = useState<Line[]>([]);
   const [changeCurrency, setChangeCurrency] = useState<Currency>("USD");
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [nextKey, setNextKey] = useState(1);
 
   const toUsd = (minor: number, c: Currency) => (c === "USD" ? minor : Math.round(minor / rate));
@@ -58,10 +59,11 @@ export function PaymentModal({
     if (m.kind === "cash" && cur === "ZWG") setChangeCurrency("ZWG");
   };
 
-  const cashUsd = db.paymentMethods.find((m) => m.id === "pm-cash-usd")!;
-  const cashZwg = db.paymentMethods.find((m) => m.id === "pm-cash-zwg")!;
+  const cashUsd = db.paymentMethods.find((m) => m.kind === "cash" && m.currency === "USD")!;
+  const cashZwg = db.paymentMethods.find((m) => m.kind === "cash" && m.currency === "ZWG")!;
 
-  const complete = () => {
+  const complete = async () => {
+    if (busy) return; // one tap, one sale
     setError(null);
     const payments = lines
       .map((l) => ({
@@ -76,7 +78,9 @@ export function PaymentModal({
       .filter((p) => p.amountMinor > 0);
     if (payments.some((p) => Number.isNaN(p.amountMinor))) return setError("Check the amounts — use numbers like 10 or 10.50");
     if (!payments.length && !customer) return setError("Add a payment");
-    const err = onComplete(payments, changeUsd > 0 ? changeCurrency : "USD");
+    setBusy(true);
+    const err = await onComplete(payments, changeUsd > 0 ? changeCurrency : "USD");
+    setBusy(false);
     if (err) setError(err);
   };
 
@@ -166,7 +170,7 @@ export function PaymentModal({
             <Button variant="secondary" size="xl" onClick={onClose}>
               Back
             </Button>
-            <Button size="xl" onClick={complete} disabled={remaining > 0 && !customer}>
+            <Button size="xl" onClick={() => void complete()} loading={busy} disabled={busy || (remaining > 0 && !customer)}>
               Complete sale
             </Button>
           </div>

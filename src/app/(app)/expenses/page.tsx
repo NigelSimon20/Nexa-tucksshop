@@ -69,19 +69,19 @@ export default function ExpensesPage() {
 
 function AddExpense({ onClose }: { onClose: () => void }) {
   const { db, recordExpense } = useShop();
-  const [f, setF] = useState({ date: harareDate(), category: db.expenseCategories[0] ?? "", description: "", currency: "USD" as Currency, amount: "", methodId: "pm-cash-usd", reference: "" });
+  const [f, setF] = useState({ date: harareDate(), category: db.expenseCategories[0] ?? "", description: "", currency: "USD" as Currency, amount: "", methodId: db.paymentMethods.find((x) => x.kind === "cash" && x.currency === "USD")?.id ?? "", reference: "" });
   const [error, setError] = useState<string | null>(null);
   const methods = db.paymentMethods.filter((m) => !m.currency || m.currency === f.currency);
   const m = db.paymentMethods.find((x) => x.id === f.methodId);
 
   const save = () =>
-    attempt(() => {
+    void attempt(async () => {
       if (f.description.trim().length < 2) throw new Error("Say what the expense was for");
       const amountMinor = parseMoney(f.amount);
       if (Number.isNaN(amountMinor)) throw new Error("Enter an amount like 10 or 10.50");
       if (m?.requiresReference && !f.reference.trim()) throw new Error("Enter the payment reference");
-      recordExpense({ date: f.date, category: f.category, description: f.description.trim(), currency: f.currency, amountMinor, method: m?.name ?? "", reference: f.reference.trim() || null });
-    }, setError) && onClose();
+      await recordExpense({ date: f.date, category: f.category, description: f.description.trim(), currency: f.currency, amountMinor, method: m?.name ?? "", reference: f.reference.trim() || null });
+    }, setError).then((ok) => ok && onClose());
 
   return (
     <Modal open onClose={onClose} title="Record expense">

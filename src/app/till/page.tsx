@@ -24,7 +24,7 @@ export default function TillPage() {
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [discount, setDiscount] = useState("");
   const [paying, setPaying] = useState(false);
-  const [done, setDone] = useState<Sale | null>(null);
+  const [done, setDone] = useState<(Sale & { pending?: boolean }) | null>(null);
   const [pickCustomer, setPickCustomer] = useState(false);
   const [showHeld, setShowHeld] = useState(false);
   const [showShift, setShowShift] = useState(false);
@@ -109,8 +109,7 @@ export default function TillPage() {
 
   const hold = () => {
     if (!cart.length) return;
-    store.holdCart(cart, customer ? customer.name : `${itemCount} items · ${money(total)}`);
-    reset();
+    void store.holdCart(cart, customer ? customer.name : `${itemCount} items · ${money(total)}`).then(reset, (e: Error) => alert(e.message));
   };
 
   const cartPanel = (
@@ -226,7 +225,13 @@ export default function TillPage() {
           </div>
         </div>
         <div className="flex items-center gap-3 text-sm sm:gap-5">
-          <span className="hidden rounded-full bg-white/10 px-3 py-1 sm:inline">{online ? "All sent" : "Offline — saved on this device"}</span>
+          <span className="hidden rounded-full bg-white/10 px-3 py-1 sm:inline" role="status">
+            {store.outbox.pending
+              ? `${online ? "" : "Offline · "}${store.outbox.pending} sale${store.outbox.pending === 1 ? "" : "s"} waiting to upload`
+              : online
+                ? "All saved"
+                : "Offline · new sales are kept on this device"}
+          </span>
           <button onClick={() => setShowShift(true)} className="hover:underline">
             {shift ? "Close shift" : "Open shift"}
           </button>
@@ -236,6 +241,19 @@ export default function TillPage() {
           <span className={cn("h-2.5 w-2.5 rounded-full", online ? "bg-emerald-400" : "bg-amber-400")} title={online ? "Online" : "Offline"} />
         </div>
       </header>
+      {store.outbox.failed.map((f) => (
+        <div key={f.clientTxId} className="flex flex-wrap items-center gap-3 bg-red-50 px-4 py-2 text-sm text-red-800" role="alert">
+          <span>
+            A sale made offline at {dateTime(f.createdAt)} was refused by the server: {f.error}
+          </span>
+          <button className="font-semibold underline" onClick={() => void store.retryOutbox(f.clientTxId)}>
+            Try again
+          </button>
+          <button className="underline" onClick={() => confirm("Discard this sale? It will not be recorded anywhere.") && void store.discardOutbox(f.clientTxId)}>
+            Discard
+          </button>
+        </div>
+      ))}
 
       <div className="flex min-h-0 flex-1">
         <section className="flex min-w-0 flex-1 flex-col p-3 sm:p-4">
@@ -306,9 +324,9 @@ export default function TillPage() {
           totalMinor={total}
           customer={customer ?? null}
           onClose={() => setPaying(false)}
-          onComplete={(payments, changeCurrency) => {
+          onComplete={async (payments, changeCurrency) => {
             try {
-              const sale = store.completeSale({ lines: cart, customerId, discountMinor: discountBad ? 0 : discountMinor, payments, changeCurrency, allowCredit: !!customerId });
+              const sale = await store.completeSale({ lines: cart, customerId, discountMinor: discountBad ? 0 : discountMinor, payments, changeCurrency, allowCredit: !!customerId });
               setPaying(false);
               setDone(sale);
               return null;
@@ -328,6 +346,9 @@ export default function TillPage() {
             reset();
           }}
         >
+          {done.pending && (
+            <p className="mb-3 rounded-lg bg-amber-50 p-2 text-center text-sm text-amber-900">No connection: this sale is saved on this device and will upload by itself.</p>
+          )}
           {done.changeMinor > 0 && (
             <div className="mb-4 text-center">
               <div className="text-slate-500">Give change</div>
@@ -402,8 +423,10 @@ export default function TillPage() {
                   size="sm"
                   onClick={() => {
                     if (cart.length && !confirm("Replace the current sale with this held sale?")) return;
-                    setCart(store.takeHeld(h.id));
-                    setShowHeld(false);
+                    void store.takeHeld(h.id).then((lines) => {
+                      setCart(lines);
+                      setShowHeld(false);
+                    }, (e: Error) => alert(e.message));
                   }}
                 >
                   Resume

@@ -14,7 +14,7 @@ export default function NotificationsPage() {
 
   return (
     <div className="max-w-3xl">
-      <PageHeader title="Notifications" subtitle={`${unread} unread`} actions={unread > 0 && <Button variant="secondary" onClick={() => markRead()}>Mark all as read</Button>} />
+      <PageHeader title="Notifications" subtitle={`${unread} unread`} actions={unread > 0 && <Button variant="secondary" onClick={() => void markRead()}>Mark all as read</Button>} />
       <Card bodyClassName="p-0">
         {!list.length ? (
           <Empty title="No notifications" />
@@ -35,12 +35,12 @@ export default function NotificationsPage() {
                   </div>
                   <div className="flex shrink-0 gap-3 text-sm">
                     {n.href && (
-                      <Link href={n.href} onClick={() => markRead(n.id)} className="font-semibold text-brand-600 hover:underline">
+                      <Link href={n.href} onClick={() => void markRead(n.id)} className="font-semibold text-brand-600 hover:underline">
                         Open
                       </Link>
                     )}
                     {!n.read && (
-                      <button onClick={() => markRead(n.id)} className="text-slate-500 hover:underline">
+                      <button onClick={() => void markRead(n.id)} className="text-slate-500 hover:underline">
                         Mark read
                       </button>
                     )}

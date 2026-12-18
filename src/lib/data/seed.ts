@@ -15,7 +15,6 @@ import type {
 import { addDays, harareDate } from "../format";
 
 export const DB_VERSION = 3;
-export const DEMO_PASSWORD = "demo1234";
 
 function mulberry32(seed: number) {
   return () => {

@@ -231,7 +231,11 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 
 export function ErrorText({ error }: { error: string | null }) {
   if (!error) return null;
-  return <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>;
+  return (
+    <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+      {error}
+    </div>
+  );
 }
 
 export function StockBadge({ stock, reorderAt }: { stock: number; reorderAt: number }) {
@@ -240,11 +244,11 @@ export function StockBadge({ stock, reorderAt }: { stock: number; reorderAt: num
   return null;
 }
 
-/** Run an action and turn thrown errors into a message. */
-export function attempt(fn: () => void, setError: (e: string | null) => void): boolean {
+/** Run an action (sync or async) and turn a thrown error into a message. Resolves true on success. */
+export async function attempt(fn: () => unknown, setError: (e: string | null) => void): Promise<boolean> {
   try {
     setError(null);
-    fn();
+    await fn();
     return true;
   } catch (e) {
     setError(e instanceof Error ? e.message : String(e));

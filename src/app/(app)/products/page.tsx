@@ -37,12 +37,15 @@ export default function ProductsPage() {
     if (iName! < 0 || iPrice! < 0) return setImportMsg('The first row must include at least "name" and "price" columns.');
     let added = 0;
     const problems: string[] = [];
-    body.forEach((r, i) => {
+    for (const [i, r] of body.entries()) {
       const price = parseMoney(r[iPrice!] ?? "");
-      if (!r[iName!]?.trim() || Number.isNaN(price)) return problems.push(`row ${i + 2}`);
+      if (!r[iName!]?.trim() || Number.isNaN(price)) {
+        problems.push(`row ${i + 2}`);
+        continue;
+      }
       const existing = db.products.find((p) => p.name.toLowerCase() === r[iName!]!.trim().toLowerCase());
       try {
-        saveProduct({
+        await saveProduct({
           ...(existing ?? { stock: 0, unit: "pcs", favourite: false, active: true }),
           id: existing?.id,
           name: r[iName!]!.trim(),
@@ -56,7 +59,7 @@ export default function ProductsPage() {
       } catch {
         problems.push(`row ${i + 2}`);
       }
-    });
+    }
     setImportMsg(`${added} products imported or updated.${problems.length ? ` Skipped: ${problems.join(", ")}.` : ""}`);
   };
 
@@ -98,7 +101,7 @@ export default function ProductsPage() {
               <tr key={p.id} className="hover:bg-slate-50">
                 <Td>
                   <div className="flex items-center gap-1.5 font-medium">
-                    <button onClick={() => toggleFavourite(p.id)} aria-label={p.favourite ? "Remove from favourites" : "Add to favourites"} className={p.favourite ? "text-amber-500" : "text-slate-300 hover:text-amber-400"}>
+                    <button onClick={() => void toggleFavourite(p.id).catch((e: Error) => alert(e.message))} aria-label={p.favourite ? "Remove from favourites" : "Add to favourites"} className={p.favourite ? "text-amber-500" : "text-slate-300 hover:text-amber-400"}>
                       <Icons.star width={15} height={15} />
                     </button>
                     {p.name}
@@ -153,7 +156,7 @@ function ProductForm({ product, categories, onClose, onSave }: { product: Produc
     const priceMinor = parseMoney(f.price);
     const costMinor = f.cost ? parseMoney(f.cost) : 0;
     if (Number.isNaN(priceMinor) || Number.isNaN(costMinor)) return setError("Prices must be numbers like 1 or 1.50");
-    const ok = attempt(
+    void attempt(
       () =>
         onSave({
           id: product?.id,
@@ -169,8 +172,7 @@ function ProductForm({ product, categories, onClose, onSave }: { product: Produc
           active: f.active,
         }),
       setError,
-    );
-    if (ok) onClose();
+    ).then((ok) => ok && onClose());
   };
 
   return (

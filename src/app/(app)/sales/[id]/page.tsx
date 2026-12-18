@@ -123,7 +123,7 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
               variant="danger"
               onClick={() => {
                 if (reason.trim().length < 3) return setError("Give a reason");
-                if (attempt(() => voidSale(sale.id, reason.trim()), setError)) setVoiding(false);
+                void attempt(() => voidSale(sale.id, reason.trim()), setError).then((ok) => ok && setVoiding(false));
               }}
             >
               Void sale

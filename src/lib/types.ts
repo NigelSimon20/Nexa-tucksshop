@@ -158,7 +158,7 @@ export interface StockMovement {
   id: string;
   productId: string;
   at: string;
-  type: "sale" | "receipt" | "adjustment" | "count" | "void";
+  type: "opening" | "sale" | "receipt" | "adjustment" | "count" | "void";
   qty: number; // + in, - out
   ref: string;
   userId: string;

@@ -76,12 +76,12 @@ function CustomerModal({ customer, onClose }: { customer: Customer | null; onClo
   const [limit, setLimit] = useState(customer ? (customer.creditLimitMinor / 100).toFixed(2) : "20.00");
   const [error, setError] = useState<string | null>(null);
   const save = () =>
-    attempt(() => {
+    void attempt(async () => {
       if (name.trim().length < 2) throw new Error("Enter the customer's name");
       const l = parseMoney(limit);
       if (Number.isNaN(l)) throw new Error("Credit limit must be a number");
-      saveCustomer({ id: customer?.id, name: name.trim(), phone: phone.trim(), creditLimitMinor: l });
-    }, setError) && onClose();
+      await saveCustomer({ id: customer?.id, name: name.trim(), phone: phone.trim(), creditLimitMinor: l });
+    }, setError).then((ok) => ok && onClose());
   return (
     <Modal open onClose={onClose} title={customer ? "Edit customer" : "Add customer"}>
       <div className="space-y-4">
