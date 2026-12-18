@@ -4,6 +4,8 @@ const PORT = 3123;
 
 export default defineConfig({
   testDir: "e2e",
+  // Loads a fresh demo shop ("e2e") and console admin into the local Supabase before the run.
+  globalSetup: "./e2e/global-setup.ts",
   fullyParallel: false,
   workers: 1,
   retries: 0,

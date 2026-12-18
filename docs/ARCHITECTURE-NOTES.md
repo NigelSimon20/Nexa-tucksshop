@@ -112,3 +112,46 @@ Each phase ends with tests passing, one commit per bug, and a stop for your revi
 - `tests/domain/*`: Vitest characterisation tests. A test named "today (BUG-NN)" pins the current, wrong behaviour and must flip when that bug is fixed. `it.fails` marks the Phase 2 targets of the worked example.
 - `e2e/flows.spec.ts`: Playwright walk through the main flows on the demo seed.
 - `.github/workflows/ci.yml` runs lint, typecheck, Vitest, build and Playwright on every push and PR.
+
+## Phase 1 notes
+
+**Data (BUG-13).** Three migrations in `supabase/migrations/`:
+- `…01_schema.sql`: tables. Money is `bigint` cents; average cost is `numeric(14,4)`; the rate is `numeric(12,4)`.
+- `…02_security.sql`: Row Level Security per shop and role, and revokes all direct writes from browsers. Cashiers read products and sale lines only through `products_v` and `sale_items_v`, which blank the cost columns.
+- `…03_rpc.sql`: every write is a `security definer` function, one transaction each, with the role checked inside it. A refused role gets errcode `42501` (HTTP 403).
+
+The functions port the TypeScript calculations unchanged, **bugs included**, so the worked example still gives 38.23 / 40.61 through Postgres (`tests/db/worked-example.test.ts`). Phase 2 fixes them test-first.
+
+**Other pieces:**
+- **Pages and live updates:** pages read through `src/lib/data/store.tsx`. Each write touches `shop_changes`, and Realtime tells every open device to reload that part. One reload runs at a time, so an older load cannot overwrite a newer one.
+- **Offline sales:** a sale made offline goes to an IndexedDB outbox with its `client_tx_id`, and the till shows it as "Not uploaded yet". `complete_sale` returns the existing sale for a repeated `client_tx_id`; an advisory lock covers two copies arriving at once.
+- **Moving a shop:** `npm run import:shop` imports an old `nexa-demo-db` export into Supabase.
+
+**Auth (BUG-12/21):**
+- Sign-in goes through `/api/auth/sign-in`. Every failure gives the same message, and 5 failures in 15 minutes lock that sign-in name for 15 minutes (`login_attempts`, server only).
+- Staff with a temporary password must change it on first sign-in.
+- The proxy signs people out after 12 hours idle.
+- There is no admin/rudo shortcut. Infinity Nexa staff are rows in `platform_admins` and sign in at `/console/login` with a password and then a TOTP code. Console functions check `aal2`.
+
+**Roles (BUG-11):**
+- `src/proxy.ts` checks the role in the signed access token (added by `custom_access_token_hook`) and answers a disallowed page with a real HTTP 403 "Not allowed" page.
+- The database checks the role again on every read and write. Changing a role or disabling a user takes effect in the database at once.
+- The page guard follows when the access token refreshes (at most 1 hour). Disabling also bans the user in Auth.
+
+**Demo artefacts (SEC-12):**
+- Demo sign-ins, the demo password and "Reset demo data" exist only when `NEXT_PUBLIC_DEMO_MODE=true`. `next.config.ts` inlines the flag as a constant, so production builds drop that code.
+- `npm run check:bundle` fails CI if any of it is in the build.
+- The EcoCash merchant number comes from `NEXT_PUBLIC_ECOCASH_MERCHANT`. When it isn't set, the page asks the owner to contact Infinity Nexa.
+
+**Tests:**
+- `tests/db/*`: 49 tests against the local Supabase, covering sales, stock, money, security and the worked example.
+- `e2e/*`: 25 browser tests. They cover the main walk, a generic sign-in error, the lockout, 403 on every owner page for a cashier, tampered storage and cookies, two-device live updates, the offline outbox, and the console with TOTP.
+- `e2e/global-setup.ts` loads a fresh "e2e" shop with random passwords for each run.
+
+**Local setup:** the local stack runs Postgres 15 (`supabase/config.toml`) because the Postgres 17 image was too slow to download here. The SQL uses nothing version-specific. Set `major_version = 17` to match a new hosted project once that image is pulled.
+
+**Known limits:**
+- The app needs a connection to start. Once open, the till sells offline.
+- Sign-up has no rate limit yet.
+- The console isn't on the `admin.` subdomain yet.
+- On the hosted project, the access-token hook and TOTP must be switched on in the dashboard (see README).

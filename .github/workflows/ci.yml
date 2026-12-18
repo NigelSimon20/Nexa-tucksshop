@@ -8,7 +8,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,7 +19,26 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+
+      # A throwaway local Supabase with this repo's migrations. Its keys are the public local defaults.
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.67.1
+      - run: supabase start -x imgproxy,vector,logflare,edge-runtime,supavisor,studio,mailpit
+      - name: Write .env.local for the local Supabase
+        run: |
+          supabase status -o env > /tmp/sb.env
+          . /tmp/sb.env
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
+          } > .env.local
+      - run: npm run test:db
+
+      # Production build without any demo settings, then prove no demo artefacts are in it.
       - run: npm run build
+      - run: npm run check:bundle
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v4

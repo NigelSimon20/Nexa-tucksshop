@@ -1,25 +1,24 @@
-// End-to-end walk through the main flows on the demo data, in one browser session.
-// Steps run in order and share state (the browser's localStorage), like a person using the app.
-// Figures rely on the demo seed (src/lib/data/seed.ts).
+// End-to-end walk through the main flows on the demo shop, in one browser session.
+// Steps run in order and share state (the shop in the local Supabase), like a person using the app.
+// Figures rely on the demo seed (src/lib/data/seed.ts), loaded fresh by e2e/global-setup.ts.
 
 import { expect, test, type Page } from "@playwright/test";
+import { ADMIN_EMAIL, adminPassword, fillSignIn, totp } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
 let page: Page;
 const errors: string[] = [];
-const DEMO_PASSWORD = "demo1234"; // the demo seed's password; removed from production builds in Phase 1
+const failed: string[] = [];
 
-async function signIn(login: string) {
-  await page.fill("input[autocomplete=username]", login);
-  await page.fill("input[type=password]", DEMO_PASSWORD);
-  await page.click("button[type=submit]");
-}
+const signIn = (login: string) => fillSignIn(page, login);
 
 test.beforeAll(async ({ browser }) => {
   page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
-  page.on("console", (m) => m.type() === "error" && errors.push(`console: ${m.text()}`));
+  // Failed requests are checked by address below, so the browser's own "Failed to load resource" line is skipped here.
+  page.on("console", (m) => m.type() === "error" && !m.text().startsWith("Failed to load resource") && errors.push(`console: ${m.text()}`));
+  page.on("response", (r) => r.status() >= 400 && failed.push(`${r.status()} ${new URL(r.url()).pathname}`));
 });
 
 test.afterAll(async () => {
@@ -29,10 +28,8 @@ test.afterAll(async () => {
 test("redirects to login and rejects a wrong password", async () => {
   await page.goto("/");
   await page.waitForURL("**/login");
-  await page.fill("input[autocomplete=username]", "chipo");
-  await page.fill("input[type=password]", "nope");
-  await page.click("button[type=submit]");
-  await expect(page.getByText("Wrong sign-in name or password")).toBeVisible();
+  await fillSignIn(page, "chipo", "not-the-password");
+  await expect(page.getByText("Sign-in name or password is incorrect")).toBeVisible();
 });
 
 test("owner signs in to a dashboard with figures", async () => {
@@ -168,23 +165,33 @@ test("cashier sees a limited menu", async () => {
   await expect(nav).not.toContainText("Reports");
 });
 
-test("today (BUG-11): a cashier who types /settings gets the page", async () => {
-  await page.goto("/settings");
-  await expect(page.getByPlaceholder("e.g. 26.75")).toBeVisible();
+test("BUG-11: a cashier who types /settings gets Not allowed (HTTP 403)", async () => {
+  const res = await page.goto("/settings");
+  expect(res?.status()).toBe(403);
+  await expect(page.getByRole("heading", { name: "Not allowed" })).toBeVisible();
+  await expect(page.getByPlaceholder("e.g. 26.75")).toHaveCount(0);
 });
 
-test("admin console confirms a subscription payment", async () => {
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await signIn("admin");
+test("admin console: password, then a two-factor code, then confirm a subscription payment", async () => {
+  await page.context().clearCookies();
+  await page.goto("/console/login");
+  await page.getByLabel("Email").fill(ADMIN_EMAIL);
+  await page.getByLabel("Password").fill(adminPassword());
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Set up two-factor codes" })).toBeVisible();
+  const secret = (await page.locator(".font-mono").innerText()).trim();
+  await page.getByLabel("6-digit code").fill(totp(secret));
+  await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL("**/console");
-  const row = page.locator("tr", { hasText: "MP261215.0912.C48213" });
+  const row = page.locator("tr", { hasText: "MP261215.0912.C48213" }).filter({ hasText: "E2E test shop" });
   await row.getByRole("button", { name: "Confirm" }).click();
   await expect(row.getByText("confirmed")).toBeVisible();
 });
 
 test("phone layout: dashboard and till cart", async () => {
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.context().clearCookies();
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/login");
   await signIn("chipo");
   await page.waitForURL("**/dashboard");
   await page.goto("/till");
@@ -194,4 +201,6 @@ test("phone layout: dashboard and till cart", async () => {
 
 test("no browser errors during the walk", () => {
   expect(errors).toEqual([]);
+  // Only the refusals the walk asks for: the wrong password, the reused EcoCash reference, the cashier on /settings.
+  expect([...new Set(failed)].sort()).toEqual(["400 /rest/v1/rpc/complete_sale", "401 /api/auth/sign-in", "403 /settings"]);
 });

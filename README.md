@@ -2,76 +2,100 @@
 
 Retail management for Zimbabwean tuckshops: a till with USD / ZiG / EcoCash split payments, stock with weighted-average cost, buying from suppliers, customers on credit, shift cash-ups, expenses, reports, subscription billing and the Infinity Nexa admin console.
 
-Built with **Next.js (App Router) + TypeScript + Tailwind CSS**, ready for **Supabase**. Until Supabase is connected, the app runs on **dummy data** kept in your browser.
+Built with **Next.js (App Router) + TypeScript + Tailwind CSS + Supabase** (Postgres, Auth, Realtime). Every shop's data is in Postgres behind Row Level Security; every write is one Postgres function call, so it happens in one transaction.
 
-## Run it
+## Run it locally
+
+Needs Node 24, Docker and the [Supabase CLI](https://supabase.com/docs/guides/local-development).
 
 ```bash
 npm install
+npm run db:start              # local Supabase (ports 553xx), applies supabase/migrations
+supabase status -o env    # copy API_URL, ANON_KEY, SERVICE_ROLE_KEY into .env.local (see .env.example)
+npm run seed:demo             # optional: the demo shop (needs DEMO_PASSWORD in .env.local)
 npm run dev
 ```
 
-Open http://localhost:3000 and sign in (password for all demo accounts: `demo1234`):
+Sign in at http://localhost:3000 with **shop code + sign-in name + password**. Shop owners get their shop code when they sign up; staff get theirs from the owner.
 
-| Sign-in | Role | Lands on |
-|---|---|---|
-| `chipo` | Owner | Dashboard |
-| `tatenda` | Cashier | Till |
-| `admin` | Infinity Nexa staff | `/console` |
+The Infinity Nexa console is at `/console`, with its own sign-in (email, password, then an authenticator code). Create an admin with `npm run create:admin -- --email you@example.com --name "Your name"`.
 
-Settings → **Reset demo data** puts everything back to the start.
+### Demo mode
+
+For sales demos only. Set in the demo deployment's environment (never in production):
+
+```
+NEXT_PUBLIC_DEMO_MODE=true
+NEXT_PUBLIC_DEMO_SHOP=demo
+NEXT_PUBLIC_DEMO_ACCOUNTS=chipo:owner,tatenda:cashier
+DEMO_PASSWORD=<at least 8 characters>
+NEXT_PUBLIC_DEMO_PASSWORD=<the same>
+```
+
+Then the sign-in page shows one-tap demo accounts and the demo shop's Settings has **Reset demo data**. Without these settings none of that is in the build: `npm run check:bundle` (run in CI) fails the build if it is.
+
+### Moving a shop off the old browser-only build
+
+Pilot shops that used the old demo build kept everything in the browser (`nexa-demo-db` in localStorage). On that device, open the browser console and run `copy(localStorage.getItem("nexa-demo-db"))`, paste into a file, then:
+
+```bash
+npm run import:shop -- shop.json --code <new-shop-code> --name "Shop name"
+```
+
+It prints a temporary password for each person; they choose their own at first sign-in.
+
+## Tests
+
+| Command | What |
+|---|---|
+| `npm test` | Money and stock calculations (`tests/domain`), no database |
+| `npm run test:db` | The Postgres functions and security rules against the local Supabase (`tests/db`) |
+| `npm run test:e2e` | Browser tests (`e2e/`) against a production build and the local Supabase |
+| `npm run check:bundle` | After `npm run build`: no demo artefacts in the build |
+
+Tests named `today (BUG-NN)` pin a known bug from the QA audit and are flipped when it is fixed. See `docs/ARCHITECTURE-NOTES.md`.
+
+## Hosted Supabase
+
+1. Create the project and run `supabase link` then `supabase db push`.
+2. In the dashboard: Authentication → Hooks → **Customize Access Token** → `public.custom_access_token_hook`; Authentication → Multi-factor → enable **TOTP**; minimum password length 8.
+3. Put the URL, anon key and service-role key in the deployment's environment (the service-role key without `NEXT_PUBLIC_`).
 
 ## What is in it
 
-| Route | Screen |
-|---|---|
-| `/login`, `/signup` | Sign in, start a 30-day trial |
-| `/dashboard` | Sales, profit, cash on hand per currency, restock list, top sellers, recent sales |
-| `/till` | Product grid, barcode search, cart, hold/resume, split payments with change in USD or ZiG, receipt, shifts |
-| `/sales`, `/sales/[id]` | Sales history, receipt, WhatsApp share, void |
-| `/products` | Products, favourites, CSV import/export |
-| `/stock` | Levels, stock takes, adjustments, movement ledger |
-| `/buying` | Goods received (updates average cost), suppliers, reorder list |
-| `/customers`, `/customers/[id]` | Credit customers, payments, statements |
-| `/cash` | Shifts and cash-ups per currency |
-| `/expenses` | Expenses in USD or ZiG |
-| `/reports` | 12 reports incl. profit and loss, CSV export, print |
-| `/subscription` | Plan status, send payment reference |
-| `/staff` | Users and roles (plan limit: 2) |
-| `/settings` | Exchange rate history, shop details, tax, till rules |
-| `/notifications` | Low stock and other alerts |
-| `/console` | Admin console: confirm subscription payments, list shops |
+| Route | Screen | Who |
+|---|---|---|
+| `/login`, `/signup`, `/change-password` | Sign in, start a 30-day trial, change password | everyone |
+| `/till` | Product grid, barcode search, cart, hold/resume, split payments, receipt, shifts, upload status | all staff |
+| `/sales`, `/customers`, `/cash`, `/notifications` | History, credit customers, cash-ups, alerts | all staff |
+| `/dashboard`, `/products`, `/stock`, `/buying`, `/expenses`, `/reports` | Figures, stock, buying, costs | owner, manager |
+| `/subscription`, `/staff`, `/settings` | Plan, users, shop settings | owner |
+| `/console` | Confirm subscription payments, list shops | Infinity Nexa staff |
+
+Anyone else who opens a page gets **Not allowed** (HTTP 403); the database enforces the same rules.
 
 Money is always integer cents plus a currency code (USD or ZWG), never floats, and the two currencies are never added together.
 
 ## Project layout
 
 ```
-src/app/            routes (app router); (app)/ = signed-in pages with the sidebar
-src/components/     UI kit, shell, till dialogs, receipt, chart
-src/lib/types.ts    domain types
+src/app/                routes; (app)/ = signed-in pages with the sidebar; api/ = server routes (auth, staff)
+src/proxy.ts            session refresh, idle sign-out, role guard for every page
+src/components/         UI kit, shell, till dialogs, receipt, chart
+src/lib/types.ts        domain types
+src/lib/domain/         pure money and stock calculations (offline sales, reports)
 src/lib/data/
-  seed.ts           dummy data generator (relative to today, deterministic)
-  store.tsx         the ONLY place pages read/write data (useStore / useShop)
-  selectors.ts      calculations for dashboard, reports and cash-ups
-src/lib/supabase/   browser and server Supabase clients
-supabase/migrations/0001_init.sql   database schema with row-level security
+  store.tsx             the ONLY place pages read/write data (useStore / useShop)
+  remote.ts             loads a shop's rows from Supabase into the app's shape
+  outbox.ts             sales made offline, kept in IndexedDB until uploaded
+  selectors.ts          calculations for dashboard, reports and cash-ups
+  seed.ts               the demo shop
+src/lib/server/         server-only helpers (shop import, HTTP)
+supabase/migrations/    schema, security rules, Postgres functions
+scripts/                seed the demo, import a shop, create a console admin, bundle check
 ```
-
-## Connecting Supabase
-
-1. Create a Supabase project, then run `supabase/migrations/0001_init.sql` (SQL editor, or `supabase db push`).
-2. `cp .env.example .env.local` and fill in `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Settings → Connections will show "Supabase connected".
-3. Swap the data layer. Every page goes through `src/lib/data/store.tsx`, so this is the only file that changes:
-   - **Load:** replace `load()` with queries via `getSupabase()` (from `src/lib/supabase/client.ts`), mapping snake_case columns to the camelCase types.
-   - **Auth:** replace `signIn` / `signOut` / `signUp` with `supabase.auth.signInWithPassword`, `signOut` and `signUp`, then insert the `shops` and `profiles` rows.
-   - **Writes:** replace each action body (`completeSale`, `receiveStock`, …) with an insert/update. Multi-table writes (a sale with its items, payments, stock movements and credit) should go in a Postgres function called with `supabase.rpc(...)`, so they happen in one transaction. Use `next_number('sale','MAIN-S-')` for document numbers.
-   - **Realtime (optional):** subscribe to `sales` and `notifications` to refresh the dashboard live.
-4. Expense receipt photos: create a private Storage bucket and save the object path in `expenses.receipt_path`.
 
 ## Not done yet
 
-- The data layer is browser-only until step 3 above is done. Data does not sync between devices.
-- No offline queue yet. The original Vite app synced offline sales to the server; that returns once a server exists. The till only shows whether the device is online.
-- Password reset and invites wait for Supabase Auth.
+- The app needs a connection to start; once open, the till keeps selling offline and uploads later.
 - Not connected to ZIMRA FDMS. Receipts say they are not fiscal tax invoices. WhatsApp and EcoCash are manual (wa.me links and typed references).
