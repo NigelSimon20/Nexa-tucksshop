@@ -30,7 +30,6 @@ export function summary(db: DB, range: Range, cashierId?: string) {
     gross,
     margin: revenue ? (gross / revenue) * 100 : 0,
     expenses,
-    net: gross - (cashierId ? 0 : expenses),
     avg: sales.length ? Math.round(revenue / sales.length) : 0,
     credit: sales.reduce((s, x) => s + x.creditMinor, 0),
   };

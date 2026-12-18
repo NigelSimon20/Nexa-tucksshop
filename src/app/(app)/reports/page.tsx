@@ -7,9 +7,18 @@ import { Button, Card, Empty, Input, PageHeader, Select, Table, Td } from "@/com
 import { useShop } from "@/lib/data/store";
 import { byMethod, completedSales, dailySeries, productStats, slowMovers, userName } from "@/lib/data/selectors";
 import { downloadCsv } from "@/lib/csv";
-import { profitAndLoss } from "@/lib/domain/profit";
+import { profitForPeriod, type LossLine } from "@/lib/domain/profit";
 import { addDays, harareDate, money, PERIODS, periodRange, pct, type Period } from "@/lib/format";
 import type { DB } from "@/lib/types";
+
+
+const LOSS_LABEL: Record<LossLine["reason"], string> = {
+  damaged: "damaged",
+  expired: "expired",
+  theft: "theft",
+  own_use: "own use",
+  count: "stock-take differences",
+};
 
 type Cell = string | number;
 type Row = { cells: Cell[]; bold?: boolean; negative?: boolean };
@@ -136,7 +145,7 @@ function build(db: DB, key: string, range: { from: string; to: string }, cashier
         rows: db.suppliers.map((s) => ({ cells: [s.name, s.phone, money(s.balanceMinor)] })),
       };
     default: {
-      const pl = profitAndLoss(db, range, cashier || undefined);
+      const pl = profitForPeriod(db, range, cashier || undefined);
       const s = pl.summary;
       return {
         title: "Profit and loss",
@@ -147,12 +156,13 @@ function build(db: DB, key: string, range: { from: string; to: string }, cashier
           { cells: ["Cost of goods sold", money(-s.cost)], negative: true },
           { cells: ["Gross profit", money(s.gross)], bold: true },
           ...pl.expensesByCategory.map(([c, v]) => ({ cells: [`Expense: ${c}`, money(-v)], negative: true })),
-          { cells: ["Stock losses and adjustments (damage, expiry, theft)", money(pl.lossValue)], negative: pl.lossValue < 0 },
+          ...pl.losses.map((l) => ({ cells: [`Stock loss: ${LOSS_LABEL[l.reason]}`, money(l.valueMinor)], negative: l.valueMinor < 0 })),
           ...(pl.costCorrections ? [{ cells: ["Stock revaluation (cost corrections)", money(pl.costCorrections)], negative: pl.costCorrections < 0 }] : []),
           { cells: ["Net operating profit", money(pl.net)], bold: true },
         ],
         notes: [
           `${s.count} sales. Credit sales included in revenue: ${money(s.credit)}.`,
+          ...(cashier ? ["Filtered to one cashier: expenses, stock losses and cost corrections belong to the shop and are left out."] : []),
           "Revenue counts credit sales when sold, not when paid. Cost of goods uses weighted-average cost at the time of each sale. ZiG expenses count at the rate in force on their date, fixed when they were recorded. Stock losses are valued at the cost when they happened.",
         ],
       };

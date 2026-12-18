@@ -3,7 +3,7 @@
 
 import { beforeAll, describe, expect, it } from "vitest";
 import { addDays } from "@/lib/format";
-import { profitAndLoss } from "@/lib/domain/profit";
+import { profitForPeriod } from "@/lib/domain/profit";
 import { cashOnHand, expectedDrawer } from "@/lib/data/selectors";
 import { EMPTY_DB, loadTopics } from "@/lib/data/remote";
 import type { DB } from "@/lib/types";
@@ -46,14 +46,26 @@ describe("adjustments and stock takes", () => {
     await expect(call(s.owner, "adjust_stock", { p: { product_id: oil, qty: -4, reason: "theft", note: "" } })).rejects.toThrow("Only 2 in stock");
   });
 
-  it("today (BUG-24 cause): a stock-take shortage writes a count movement and no adjustment", async () => {
-    const salt = await addProduct(s, "Salt", 120, 80, 10);
-    await call(s.owner, "record_stock_take", { p_lines: [{ product_id: salt, counted: 6 }] });
-    expect((await product(s, salt)).stock).toBe(6);
-    const { data: mv } = await s.admin.from("stock_movements").select("type, qty").eq("product_id", salt).neq("type", "opening");
-    expect(mv).toEqual([{ type: "count", qty: -4 }]);
-    const { count } = await s.admin.from("adjustments").select("id", { count: "exact", head: true }).eq("product_id", salt);
-    expect(count).toBe(0);
+  it("BUG-24: a stock-take shortage is a count movement at cost, and counts as a loss", async () => {
+    const shop = await makeShop();
+    const salt = await addProduct(shop, "Salt", 120, 80, 10);
+    await call(shop.owner, "record_stock_take", { p_lines: [{ product_id: salt, counted: 6 }] });
+    expect((await product(shop, salt)).stock).toBe(6);
+    const { data: mv } = await shop.admin.from("stock_movements").select("type, qty, unit_cost_minor").eq("product_id", salt).neq("type", "opening");
+    expect(mv!.map((m) => ({ ...m, unit_cost_minor: Number(m.unit_cost_minor) }))).toEqual([{ type: "count", qty: -4, unit_cost_minor: 80 }]);
+    expect(profitForPeriod(await loadDb(shop), { from: shop.today, to: shop.today }).losses).toEqual([{ reason: "count", valueMinor: -320 }]);
+  });
+
+  it("BUG-24: damaged, expired, theft and own use are losses; found and correction are not", async () => {
+    const shop = await makeShop();
+    const tea = await addProduct(shop, "Tea", 200, 100, 20);
+    for (const reason of ["damaged", "expired", "theft", "own_use", "correction"]) {
+      await call(shop.owner, "adjust_stock", { p: { product_id: tea, qty: -1, reason, note: "" } });
+    }
+    await call(shop.owner, "adjust_stock", { p: { product_id: tea, qty: 2, reason: "found", note: "" } });
+    const p = profitForPeriod(await loadDb(shop), { from: shop.today, to: shop.today });
+    expect(p.losses).toEqual(["damaged", "expired", "theft", "own_use"].map((reason) => ({ reason, valueMinor: -100 })));
+    expect(p.net).toBe(-400);
   });
 
   describe("BUG-07: the stock ledger reconciles", () => {
@@ -118,7 +130,7 @@ describe("BUG-04/08: cost and price history", () => {
     expect({ ...data, old_cost_minor: Number(data!.old_cost_minor), new_cost_minor: Number(data!.new_cost_minor) })
       .toEqual({ qty: 10, old_cost_minor: 100, new_cost_minor: 120, value_minor: 200, note: "Invoice price was 1.20" });
     const db = await loadDb(shop);
-    expect(profitAndLoss(db, { from: shop.today, to: shop.today }).costCorrections).toBe(200);
+    expect(profitForPeriod(db, { from: shop.today, to: shop.today }).costCorrections).toBe(200);
   });
 
   it("a loss is valued at the cost when it happened, not today's cost", async () => {
@@ -127,7 +139,7 @@ describe("BUG-04/08: cost and price history", () => {
     await call(shop.owner, "adjust_stock", { p: { product_id: oil, qty: -1, reason: "damaged", note: "" } });
     await call(shop.owner, "receive_stock", { p: { supplier_id: shop.supplierId, paid: false, items: [{ product_id: oil, qty: 8, unit_cost_minor: 260 }] } });
     expect((await product(shop, oil)).avg_cost_minor).toBe(238);
-    expect(profitAndLoss(await loadDb(shop), { from: shop.today, to: shop.today }).lossValue).toBe(-150);
+    expect(profitForPeriod(await loadDb(shop), { from: shop.today, to: shop.today }).lossValue).toBe(-150);
   });
 });
 
@@ -279,7 +291,7 @@ describe("customers, suppliers, expenses, rate", () => {
       const { data } = await shop.admin.from("expenses").select("rate, amount_usd_minor").eq("shop_id", shop.shopId).single();
       expect({ rate: Number(data!.rate), usd: data!.amount_usd_minor }).toEqual({ rate: 26.75, usd: 1000 });
       const db = await loadDb(shop);
-      expect(profitAndLoss(db, { from: shop.today, to: shop.today }).summary.expenses).toBe(1000);
+      expect(profitForPeriod(db, { from: shop.today, to: shop.today }).summary.expenses).toBe(1000);
     });
 
     it("a back-dated expense uses the rate in force on its date", async () => {

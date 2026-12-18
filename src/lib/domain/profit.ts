@@ -1,28 +1,57 @@
-// Profit figures for a period. Phase 0 moved the P&L maths out of the reports page unchanged, so
-// tests can pin today's numbers. The Dashboard still uses summary().net, which leaves out stock
-// losses: that difference is BUG-03, fixed in Phase 2 by making both screens call one function.
+// Profit for a period. The Dashboard and the Profit and loss report both call profitForPeriod, so
+// they can't disagree (BUG-03). Stock losses include write-offs (damaged, expired, theft, own use)
+// and stock-take differences (BUG-24), each valued at its movement's own unit cost (BUG-08).
 
-import type { DB } from "../types";
+import type { DB, StockMovement } from "../types";
 import { harareDate } from "../format";
 import { summary, type Range } from "../data/selectors";
 
-export function profitAndLoss(db: DB, range: Range, cashierId?: string) {
+/** Adjustment reasons that count as stock losses. "found" and "correction" fix the count, not a loss. */
+export const LOSS_REASONS = ["damaged", "expired", "theft", "own_use"] as const;
+
+export type LossLine = { reason: (typeof LOSS_REASONS)[number] | "count"; valueMinor: number };
+
+/**
+ * One profit figure for a period, used by every screen. The shop is the one `db` was loaded for.
+ * With a cashier filter only that cashier's sales count: expenses, losses and cost corrections
+ * belong to the shop, not to a cashier, so they are left out.
+ */
+export function profitForPeriod(db: DB, range: Range, cashierId?: string) {
   const s = summary(db, range, cashierId);
+  const inRange = (at: string) => harareDate(at) >= range.from && harareDate(at) <= range.to;
+  const value = (m: StockMovement) => m.qty * (m.unitCostMinor ?? 0);
+
   const cats = new Map<string, number>();
   db.expenses
     .filter((e) => e.status === "recorded" && e.date >= range.from && e.date <= range.to)
     .forEach((e) => cats.set(e.category, (cats.get(e.category) ?? 0) + e.amountUsdMinor));
-  const inRange = (at: string) => harareDate(at) >= range.from && harareDate(at) <= range.to;
-  // BUG-04: each loss is valued at its movement's own unit cost (the cost when it happened).
-  const losses = db.adjustments.filter((a) => a.qty < 0 && inRange(a.at));
-  const movementOf = (a: (typeof losses)[number]) => db.movements.find((m) => m.type === "adjustment" && m.ref === a.number && m.productId === a.productId);
-  const lossValue = Math.round(losses.reduce((t, a) => t + a.qty * (movementOf(a)?.unitCostMinor ?? 0), 0));
+
+  const reasonOf = new Map(db.adjustments.map((a) => [`${a.number}|${a.productId}`, a.reason]));
+  const byReason = new Map<LossLine["reason"], number>();
+  for (const m of db.movements) {
+    if (!inRange(m.at)) continue;
+    let reason: LossLine["reason"] | undefined;
+    if (m.type === "count") reason = "count";
+    else if (m.type === "adjustment") {
+      const r = reasonOf.get(`${m.ref}|${m.productId}`);
+      if (r && (LOSS_REASONS as readonly string[]).includes(r)) reason = r as LossLine["reason"];
+    }
+    if (reason) byReason.set(reason, (byReason.get(reason) ?? 0) + value(m));
+  }
+  const losses: LossLine[] = [...byReason].map(([reason, v]) => ({ reason, valueMinor: Math.round(v) })).filter((l) => l.valueMinor !== 0);
+  const lossValue = losses.reduce((t, l) => t + l.valueMinor, 0);
   const costCorrections = db.costCorrections.filter((c) => inRange(c.at)).reduce((t, c) => t + c.valueMinor, 0);
+
+  const shopWide = !cashierId;
   return {
     summary: s,
-    expensesByCategory: cashierId ? [] : [...cats],
-    lossValue,
-    costCorrections,
-    net: s.gross - (cashierId ? 0 : s.expenses) + lossValue + (cashierId ? 0 : costCorrections),
+    expenses: shopWide ? s.expenses : 0,
+    expensesByCategory: shopWide ? [...cats] : [],
+    losses: shopWide ? losses : [],
+    lossValue: shopWide ? lossValue : 0,
+    costCorrections: shopWide ? costCorrections : 0,
+    net: s.gross - (shopWide ? s.expenses - lossValue - costCorrections : 0),
   };
 }
+
+export type Profit = ReturnType<typeof profitForPeriod>;

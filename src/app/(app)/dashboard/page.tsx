@@ -6,6 +6,7 @@ import { BarChart } from "@/components/BarChart";
 import { CashierSelect, PeriodPicker } from "@/components/PeriodPicker";
 import { Badge, Card, Empty, StatCard, Table, Td } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
+import { profitForPeriod } from "@/lib/domain/profit";
 import {
   byMethod,
   cashOnHand,
@@ -15,7 +16,6 @@ import {
   productStats,
   slowMovers,
   stockValue,
-  summary,
   userName,
 } from "@/lib/data/selectors";
 import { addDays, dateTime, firstName, harareDate, money, periodRange, pct, type Period } from "@/lib/format";
@@ -27,7 +27,8 @@ export default function DashboardPage() {
   const [cashier, setCashier] = useState("");
   const range = periodRange(period, custom);
 
-  const s = useMemo(() => summary(db, range, cashier || undefined), [db, range.from, range.to, cashier]); // eslint-disable-line react-hooks/exhaustive-deps
+  const profit = useMemo(() => profitForPeriod(db, range, cashier || undefined), [db, range.from, range.to, cashier]); // eslint-disable-line react-hooks/exhaustive-deps
+  const s = profit.summary;
   const stats = productStats(s.sales);
   const cash = cashOnHand(db);
   const restock = db.products
@@ -37,7 +38,7 @@ export default function DashboardPage() {
   const recent = [...s.sales].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);
 
   const whatsapp = () => {
-    const text = `${db.shop.name} — ${range.from} to ${range.to}\nSales: ${money(s.revenue)} (${s.count} sales)\nGross profit: ${money(s.gross)}\nExpenses: ${money(s.expenses)}\nNet: ${money(s.net)}`;
+    const text = `${db.shop.name} — ${range.from} to ${range.to}\nSales: ${money(s.revenue)} (${s.count} sales)\nGross profit: ${money(s.gross)}\nExpenses: ${money(profit.expenses)}\nStock losses: ${money(profit.lossValue)}\nNet: ${money(profit.net)}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
   };
 
@@ -63,8 +64,13 @@ export default function DashboardPage() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Sales" value={money(s.revenue)} sub={`${s.count} transactions · avg ${money(s.avg)}`} />
         <StatCard label="Gross profit" value={money(s.gross)} tone="green" sub={`${pct(s.margin)} margin · cost of goods ${money(s.cost)}`} />
-        <StatCard label="Expenses" value={money(s.expenses)} />
-        <StatCard label="Net operating profit" value={money(s.net)} tone={s.net >= 0 ? "green" : "red"} sub="After cost of goods and expenses" />
+        <StatCard label="Expenses" value={money(profit.expenses)} sub={cashier ? "Not split by cashier" : `Stock losses ${money(profit.lossValue)}`} />
+        <StatCard
+          label="Net operating profit"
+          value={money(profit.net)}
+          tone={profit.net >= 0 ? "green" : "red"}
+          sub={cashier ? "This cashier's gross profit" : "Same figure as the Profit and loss report"}
+        />
         <StatCard label="Stock value (cost)" value={money(stockValue(db))} />
         <StatCard label="Customers owe you" value={money(owedByCustomers(db))} />
         <StatCard label="You owe suppliers" value={money(owedToSuppliers(db))} />

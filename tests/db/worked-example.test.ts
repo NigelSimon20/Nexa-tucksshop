@@ -1,13 +1,12 @@
 // The QA audit's worked example, run through the real database functions and loaded back the way
 // the app loads it. Before Phase 2 the P&L said 38.23 and the Dashboard 40.61; Phase 2 makes both
-// 34.83. The "now" tests track the figures as each bug is fixed:
-//   BUG-01 keeps the ZiG expense at US$10.00 (−1.08): P&L 37.15, Dashboard 39.53.
+// 34.83 (BUG-01 keeps the ZiG expense at US$10.00, BUG-08 values the damaged oil at 1.50, BUG-24
+// counts the salt shortage, and BUG-03 makes both screens use profitForPeriod).
 
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadTopics } from "@/lib/data/remote";
 import { EMPTY_DB } from "@/lib/data/remote";
-import { summary } from "@/lib/data/selectors";
-import { profitAndLoss } from "@/lib/domain/profit";
+import { profitForPeriod } from "@/lib/domain/profit";
 import type { DB } from "@/lib/types";
 import { addProduct, call, makeShop, saleInput, type TestShop } from "./helpers";
 
@@ -38,26 +37,23 @@ beforeAll(async () => {
 
 describe("worked example from the QA audit, through Supabase", () => {
   it("has the correct revenue, cost of goods and gross profit", () => {
-    const x = summary(db, range);
+    const x = profitForPeriod(db, range).summary;
     expect([x.revenue, x.cost, x.gross]).toEqual([26800, 18947, 7853]);
   });
 
-  it("now (after BUG-01, BUG-08): the P&L reports 38.03", () => {
-    const pl = profitAndLoss(db, range);
-    expect(pl.summary.expenses).toBe(3900);
-    expect(pl.lossValue).toBe(-150); // the loss at the cost when it happened (BUG-08)
-    expect(pl.net).toBe(3803);
+  it("BUG-03/24: the profit for the period is 34.83", () => {
+    const p = profitForPeriod(db, range);
+    expect(p.expenses).toBe(3900); // BUG-01: the ZiG expense stays US$10.00 after the rate change
+    expect(p.losses).toEqual([
+      { reason: "damaged", valueMinor: -150 }, // BUG-08: at the cost when it happened, not 2.38
+      { reason: "count", valueMinor: -320 }, // BUG-24: the stock-take shortage counts as a loss
+    ]);
+    expect(p.lossValue).toBe(-470);
+    expect(p.net).toBe(3483);
   });
 
-  it("now (BUG-03): the Dashboard reports 39.53", () => {
-    expect(summary(db, range).net).toBe(3953);
-  });
-
-  it.fails("Phase 2 target: the P&L reports 34.83", () => {
-    expect(profitAndLoss(db, range).net).toBe(3483);
-  });
-
-  it.fails("Phase 2 target: the Dashboard reports the same 34.83", () => {
-    expect(summary(db, range).net).toBe(3483);
+  it("BUG-03: a cashier filter shows only that cashier's gross profit", () => {
+    const p = profitForPeriod(db, range, s.ownerId);
+    expect([p.expenses, p.lossValue, p.net]).toEqual([0, 0, p.summary.gross]);
   });
 });
