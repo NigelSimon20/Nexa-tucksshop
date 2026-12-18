@@ -2,7 +2,7 @@
 // money.test.ts. Tests named "today (BUG-NN)" pin a known bug; Phase 2 flips them.
 
 import { beforeAll, describe, expect, it } from "vitest";
-import { addDays } from "@/lib/format";
+import { addDays, harareDate } from "@/lib/format";
 import { profitForPeriod } from "@/lib/domain/profit";
 import { cashOnHand, expectedDrawer } from "@/lib/data/selectors";
 import { EMPTY_DB, loadTopics } from "@/lib/data/remote";
@@ -312,8 +312,25 @@ describe("customers, suppliers, expenses, rate", () => {
     await expect(call(s.owner, "record_expense", { p: { date: s.today, category: "Rent", currency: "USD", amount_minor: 0, method: "Cash (USD)" } })).rejects.toThrow("more than zero");
   });
 
-  it("today (BUG-10): a future-dated expense is accepted", async () => {
-    await expect(call(s.owner, "record_expense", { p: { date: "2099-01-01", category: "Rent", description: "x", currency: "USD", amount_minor: 100, method: "Cash (USD)" } })).resolves.toBeNull();
+  describe("BUG-10: expense dates", () => {
+    const expense = (shop: TestShop, date: string) =>
+      call(shop.owner, "record_expense", { p: { date, category: "Rent", description: "x", currency: "USD", amount_minor: 100, method: "Cash (USD)" } });
+
+    it("refuses a date after today in Harare", async () => {
+      await expect(expense(s, addDays(s.today, 1))).rejects.toThrow("can't be after today");
+      await expect(expense(s, "2099-01-01")).rejects.toThrow("can't be after today");
+    });
+
+    it("a back-dated cash expense takes the cash out on its own date, not today", async () => {
+      const shop = await makeShop();
+      const lastWeek = addDays(shop.today, -7);
+      await expense(shop, lastWeek);
+      const { data } = await shop.admin.from("cash_movements").select("at, amount_minor").eq("shop_id", shop.shopId).eq("kind", "expense");
+      expect(data!.map((m) => ({ day: harareDate(m.at), amount: m.amount_minor }))).toEqual([{ day: lastWeek, amount: -100 }]);
+      const db = await loadDb(shop);
+      const before = cashOnHand(db, `${addDays(lastWeek, -1)}T12:00:00+02:00`).USD;
+      expect(cashOnHand(db, `${lastWeek}T23:59:59+02:00`).USD).toBe(before - 100);
+    });
   });
 
   it("records who set the rate", async () => {

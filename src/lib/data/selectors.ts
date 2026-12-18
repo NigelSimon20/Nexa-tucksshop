@@ -94,7 +94,8 @@ export function byMethod(sales: Sale[]) {
 /** Cash on hand per currency: the sum of every cash movement up to now. */
 export function cashOnHand(db: DB, at: string = new Date().toISOString()): Record<Currency, number> {
   const out: Record<Currency, number> = { USD: 0, ZWG: 0 };
-  for (const m of db.cashMovements) if (m.at <= at) out[m.currency] += m.amountMinor;
+  const until = Date.parse(at); // compare instants: the strings may carry different UTC offsets
+  for (const m of db.cashMovements) if (Date.parse(m.at) <= until) out[m.currency] += m.amountMinor;
   return out;
 }
 
