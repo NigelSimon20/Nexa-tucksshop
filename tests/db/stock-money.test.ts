@@ -61,16 +61,45 @@ describe("adjustments and stock takes", () => {
 });
 
 describe("customers, suppliers, expenses, rate", () => {
-  it("today (BUG-02): ZiG 15 by EcoCash ZiG is taken off as US$15, leaving 4.30", async () => {
-    const c = await addCustomer(s, 1930);
-    await call(s.cashier, "receive_customer_payment", { p_id: c, p_amount: 1500, p_method: "EcoCash (ZiG)" });
-    const { data } = await s.admin.from("customers").select("balance_minor").eq("id", c).single();
-    expect(data!.balance_minor).toBe(430);
-  });
+  describe("BUG-02: customer payments in ZiG", () => {
+    let shop: TestShop;
+    beforeAll(async () => {
+      shop = await makeShop();
+      await call(shop.owner, "set_rate", { p_rate: 30 });
+    });
+    const pay = (customer: string, method: string, amount: number, extra: Record<string, unknown> = {}) =>
+      call(shop.cashier, "receive_customer_payment", { p: { customer_id: customer, method_id: shop.method[method], amount_minor: amount, ...extra } });
 
-  it("refuses a payment above what the customer owes", async () => {
-    const c = await addCustomer(s, 1930);
-    await expect(call(s.cashier, "receive_customer_payment", { p_id: c, p_amount: 1931, p_method: "Cash (USD)" })).rejects.toThrow("not more than they owe");
+    it("owes 19.30, pays ZiG 15 by EcoCash at rate 30: the balance becomes 18.80", async () => {
+      const c = await addCustomer(shop, 1930);
+      await pay(c, "eco-zwg", 1500, { reference: "MP261218.1000.A1" });
+      const { data } = await shop.admin.from("customers").select("balance_minor").eq("id", c).single();
+      expect(data!.balance_minor).toBe(1880);
+    });
+
+    it("stores the currency, the amount as paid, the rate, the USD value, the method, the reference and who took it", async () => {
+      const c = await addCustomer(shop, 1930);
+      await pay(c, "eco-zwg", 1500, { reference: "MP261218.1000.A2" });
+      const { data } = await shop.admin.from("customer_ledger").select("*").eq("customer_id", c).single();
+      expect(data).toMatchObject({
+        kind: "payment", currency: "ZWG", amount_original_minor: 1500, amount_minor: -50, method: "EcoCash (ZiG)",
+        reference: "MP261218.1000.A2", created_by: shop.cashierId,
+      });
+      expect(Number(data!.rate)).toBe(30);
+    });
+
+    it("needs a reference for EcoCash", async () => {
+      const c = await addCustomer(shop, 1930);
+      await expect(pay(c, "eco-zwg", 1500)).rejects.toThrow("Enter the EcoCash (ZiG) reference");
+    });
+
+    it("refuses more than the balance unless it is recorded as credit", async () => {
+      const c = await addCustomer(shop, 1000);
+      await expect(pay(c, "cash-usd", 1500)).rejects.toThrow("more than they owe");
+      await pay(c, "cash-usd", 1500, { record_as_credit: true });
+      const { data } = await shop.admin.from("customers").select("balance_minor").eq("id", c).single();
+      expect(data!.balance_minor).toBe(-500);
+    });
   });
 
   it("today (BUG-05): paying a supplier only reduces the balance (no ledger, no cash movement)", async () => {

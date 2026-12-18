@@ -2,10 +2,19 @@
 
 import Link from "next/link";
 import { use, useState } from "react";
-import { PAYMENT_LABELS, PayModal } from "@/components/PayModal";
+import { PayModal } from "@/components/PayModal";
 import { Button, Card, Empty, PageHeader, StatCard, Table, Td } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
+import { currentRate, settlementMethods } from "@/lib/data/selectors";
 import { dateTime, money } from "@/lib/format";
+import type { CustomerLedgerEntry } from "@/lib/types";
+
+/** "Payment · EcoCash (ZiG) ZiG15.00 at 30 · MP261218.1000.A1" */
+function paymentDetails(r: CustomerLedgerEntry): string {
+  if (r.amountOriginalMinor === undefined) return `Payment · ${r.ref}`;
+  const asPaid = r.currency === "ZWG" ? ` ${money(r.amountOriginalMinor, "ZWG")} at ${r.rate}` : "";
+  return ["Payment", `${r.method ?? ""}${asPaid}`, r.reference].filter(Boolean).join(" · ");
+}
 
 export default function CustomerStatementPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -64,7 +73,7 @@ export default function CustomerStatementPage({ params }: { params: Promise<{ id
                         {r.ref} · {sale.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}
                       </Link>
                     ) : (
-                      `Payment · ${r.ref}`
+                      paymentDetails(r)
                     )}
                   </Td>
                   <Td className="text-right tabular">{r.amountMinor > 0 ? money(r.amountMinor) : ""}</Td>
@@ -76,7 +85,17 @@ export default function CustomerStatementPage({ params }: { params: Promise<{ id
           </Table>
         )}
       </Card>
-      {paying && <PayModal title={`Payment from ${c.name}`} max={c.balanceMinor} methods={PAYMENT_LABELS} onClose={() => setPaying(false)} onPay={(a, m) => receiveCustomerPayment(c.id, a, m)} />}
+      {paying && (
+        <PayModal
+          title={`Payment from ${c.name}`}
+          balanceMinor={c.balanceMinor}
+          methods={settlementMethods(db)}
+          rate={currentRate(db)}
+          creditOption
+          onClose={() => setPaying(false)}
+          onPay={(p) => receiveCustomerPayment(c.id, p)}
+        />
+      )}
     </div>
   );
 }

@@ -101,7 +101,12 @@ async function loadCustomers(sb: SupabaseClient): Promise<Pick<DB, "customers" |
   const [cs, ledger] = await Promise.all([all(sb, "customers"), all(sb, "customer_ledger", "at")]);
   return {
     customers: cs.map((c) => ({ id: s(c.id), name: s(c.name), phone: s(c.phone), creditLimitMinor: n(c.credit_limit_minor), balanceMinor: n(c.balance_minor), lastPaymentAt: c.last_payment_at ? s(c.last_payment_at) : null })),
-    customerLedger: ledger.map((l) => ({ id: s(l.id), customerId: s(l.customer_id), at: s(l.at), kind: s(l.kind) as "sale" | "payment", ref: s(l.ref), amountMinor: n(l.amount_minor) })),
+    customerLedger: ledger.map((l) => ({
+      id: s(l.id), customerId: s(l.customer_id), at: s(l.at), kind: s(l.kind) as "sale" | "payment", ref: s(l.ref), amountMinor: n(l.amount_minor),
+      ...(l.amount_original_minor !== null && l.amount_original_minor !== undefined
+        ? { currency: toCurrency(l.currency), amountOriginalMinor: n(l.amount_original_minor), rate: n(l.rate), method: s(l.method), ...(l.reference ? { reference: s(l.reference) } : {}) }
+        : {}),
+    })),
   };
 }
 

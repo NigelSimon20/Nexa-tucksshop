@@ -11,7 +11,7 @@
 
 import { useSyncExternalStore, type ReactNode } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import type { Currency, Customer, DB, Expense, Product, Role, Sale, Settings, Shop, StockAdjustment, Supplier, User } from "../types";
+import type { Currency, Customer, DB, Expense, PaymentEntry, Product, Role, Sale, Settings, Shop, StockAdjustment, Supplier, User } from "../types";
 import * as domain from "../domain/actions";
 import { UserError, type CartLine, type CompleteSaleInput } from "../domain/actions";
 import { getSupabase, isSupabaseConfigured } from "../supabase/client";
@@ -359,8 +359,12 @@ function useStoreValue() {
     async saveCustomer(c: Omit<Customer, "id" | "balanceMinor" | "lastPaymentAt"> & { id?: string }) {
       await rpc("save_customer", { p: { id: c.id ?? null, name: c.name, phone: c.phone, credit_limit_minor: c.creditLimitMinor } }, ["customers"]);
     },
-    async receiveCustomerPayment(id: string, amountMinor: number, method: string) {
-      await rpc("receive_customer_payment", { p_id: id, p_amount: amountMinor, p_method: method }, ["customers"]);
+    async receiveCustomerPayment(id: string, p: PaymentEntry) {
+      await rpc(
+        "receive_customer_payment",
+        { p: { customer_id: id, method_id: p.methodId, amount_minor: p.amountMinor, reference: p.reference, record_as_credit: p.recordAsCredit } },
+        ["customers"],
+      );
     },
 
     // ---------- Money ----------

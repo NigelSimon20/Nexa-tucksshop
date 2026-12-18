@@ -36,6 +36,16 @@ export function summary(db: DB, range: Range, cashierId?: string) {
   };
 }
 
+/** Today's rate, ZiG per 1 USD (rates are loaded newest first). */
+export function currentRate(db: DB): number {
+  return db.rates[0]?.rate ?? 1;
+}
+
+/** Methods a debt or supplier payment can be made with (not "on credit"). */
+export function settlementMethods(db: DB) {
+  return db.paymentMethods.filter((m) => m.kind !== "credit");
+}
+
 export function stockValue(db: DB): number {
   return Math.round(db.products.reduce((s, p) => s + Math.max(0, p.stock) * p.avgCostMinor, 0));
 }

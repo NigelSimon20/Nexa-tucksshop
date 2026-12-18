@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Badge, Button, Card, Checkbox, Empty, ErrorText, Field, Input, Modal, PageHeader, Segmented, Select, Table, Td, attempt } from "@/components/ui";
 import { PayModal } from "@/components/PayModal";
 import { useShop } from "@/lib/data/store";
-import { owedToSuppliers } from "@/lib/data/selectors";
+import { currentRate, owedToSuppliers, settlementMethods } from "@/lib/data/selectors";
 import { dateTime, money, parseMoney } from "@/lib/format";
 import type { Supplier } from "@/lib/types";
 
@@ -104,7 +104,16 @@ export default function BuyingPage() {
 
       {receiving && <ReceiveModal preselect={receiving} onClose={() => setReceiving(null)} />}
       {editing && <SupplierModal supplier={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
-      {paying && <PayModal title={`Pay ${paying.name}`} max={paying.balanceMinor} onClose={() => setPaying(null)} onPay={(a) => paySupplier(paying.id, a)} />}
+      {paying && (
+        <PayModal
+          title={`Pay ${paying.name}`}
+          balanceMinor={paying.balanceMinor}
+          methods={settlementMethods(db).filter((m) => m.currency !== "ZWG")}
+          rate={currentRate(db)}
+          onClose={() => setPaying(null)}
+          onPay={(p) => paySupplier(paying.id, p.amountMinor)}
+        />
+      )}
     </div>
   );
 }

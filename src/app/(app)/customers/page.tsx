@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { PAYMENT_LABELS, PayModal } from "@/components/PayModal";
+import { PayModal } from "@/components/PayModal";
 import { Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Table, Td, attempt } from "@/components/ui";
 import { can, useShop } from "@/lib/data/store";
-import { owedByCustomers } from "@/lib/data/selectors";
+import { currentRate, owedByCustomers, settlementMethods } from "@/lib/data/selectors";
 import { dateTime, money, parseMoney } from "@/lib/format";
 import type { Customer } from "@/lib/types";
 
@@ -64,7 +64,17 @@ export default function CustomersPage() {
         )}
       </Card>
       {editing && <CustomerModal customer={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
-      {paying && <PayModal title={`Payment from ${paying.name}`} max={paying.balanceMinor} methods={PAYMENT_LABELS} onClose={() => setPaying(null)} onPay={(a, m) => receiveCustomerPayment(paying.id, a, m)} />}
+      {paying && (
+        <PayModal
+          title={`Payment from ${paying.name}`}
+          balanceMinor={paying.balanceMinor}
+          methods={settlementMethods(db)}
+          rate={currentRate(db)}
+          creditOption
+          onClose={() => setPaying(null)}
+          onPay={(p) => receiveCustomerPayment(paying.id, p)}
+        />
+      )}
     </div>
   );
 }

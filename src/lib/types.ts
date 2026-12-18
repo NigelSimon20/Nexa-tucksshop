@@ -56,7 +56,13 @@ export interface CustomerLedgerEntry {
   at: string;
   kind: "sale" | "payment";
   ref: string;
-  amountMinor: number; // + increases what they owe, - reduces it
+  amountMinor: number; // USD: + increases what they owe, - reduces it
+  /** Payments only: how it was paid, as paid. */
+  currency?: Currency;
+  amountOriginalMinor?: number;
+  rate?: number;
+  method?: string;
+  reference?: string;
 }
 
 export interface Supplier {
@@ -91,6 +97,17 @@ export interface PaymentMethod {
   kind: PaymentKind;
   currency: Currency | null; // null = any (card/bank charged in sale currency)
   requiresReference: boolean;
+}
+
+/** A payment against a USD balance (customer debt, supplier account), as typed in the payment dialog. */
+export interface PaymentEntry {
+  methodId: string;
+  /** In the method's currency. */
+  amountMinor: number;
+  reference: string | null;
+  /** YYYY-MM-DD */
+  date: string;
+  recordAsCredit: boolean;
 }
 
 export interface SalePayment {
