@@ -52,8 +52,9 @@ It prints a temporary password for each person; they choose their own at first s
 | `npm run test:db` | The Postgres functions and security rules against the local Supabase (`tests/db`) |
 | `npm run test:e2e` | Browser tests (`e2e/`) against a production build and the local Supabase |
 | `npm run check:bundle` | After `npm run build`: no demo artefacts in the build |
+| `npm run check:ledger` | Every product's stock matches its stock movements, in every shop (CI; can run nightly) |
 
-Tests named `today (BUG-NN)` pin a known bug from the QA audit and are flipped when it is fixed. See `docs/ARCHITECTURE-NOTES.md`.
+Tests named after a bug (`BUG-NN`) failed before its fix. See `docs/ARCHITECTURE-NOTES.md`.
 
 ## Hosted Supabase
 

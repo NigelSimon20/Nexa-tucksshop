@@ -155,3 +155,37 @@ The functions port the TypeScript calculations unchanged, **bugs included**, so 
 - Sign-up has no rate limit yet.
 - The console isn't on the `admin.` subdomain yet.
 - On the hosted project, the access-token hook and TOTP must be switched on in the dashboard (see README).
+
+## Phase 2 notes
+
+Each fix has a database test (`tests/db`) that failed before the fix and passes after it. The worked example (`tests/db/worked-example.test.ts`) now gives **34.83** on both screens. The browser-only worked-example unit test was removed with the browser write actions: the database version is the one that counts.
+
+| Bug | Fix |
+|---|---|
+| BUG-02 | `receive_customer_payment`: the amount is in the method's currency. The ledger keeps currency, amount as paid, rate, USD value, method, reference, user and shift. More than the balance is refused unless "record as credit" is ticked. Cash goes into the drawer. ZiG 15 at 30 on 19.30 leaves 18.80. |
+| BUG-01 | Expenses store `rate` and `amount_usd_minor` at the rate in force on their date (`_rate_on`). Reports add up the stored USD and never convert again. |
+| BUG-05 | `pay_supplier` needs a method (cash, EcoCash, bank), a reference unless it is cash, and a date (not in the future). Each payment is a `supplier_ledger` row; cash payments are also cash movements. Goods received write a purchase row. The new page `/buying/suppliers/[id]` is a statement: opening, purchases, payments, returns, closing. |
+| BUG-06 | Cash on hand is the sum of `cash_movements` per currency. Sales, change, voids, debt payments, cash expenses and supplier payments each write one. The old formula is gone. |
+| BUG-07 | Every stock change writes a movement with its unit cost, including a new product's opening stock. Editing a product can't change stock. `stock_ledger_mismatches()` and `npm run check:ledger` (CI, and fine to run nightly) list any product whose stock differs from its movements. |
+| BUG-04/08 | Cost is read-only after creation. It changes through goods received or **Correct cost**, which writes `cost_corrections` with value = stock on hand × (new − old), shown on the P&L as "Stock revaluation". Price and cost changes go to `product_price_history`. Losses are valued at each movement's own unit cost. |
+| BUG-03/24 | `profitForPeriod(db, range, cashier?)` in `src/lib/domain/profit.ts` is used by both screens (`db` is one shop's data, so it stands for `shopId`). Losses are damaged, expired, theft and own-use adjustments plus stock-take differences, shown per reason. With a cashier filter, the shop-wide items (expenses, losses, corrections) are left out. |
+| BUG-14 | References are normalised (trim, upper case, no spaces). A unique index on `(shop_id, method_id, normalised_ref)` covers payments that aren't voided; voiding a sale frees its references. |
+| BUG-10 | `record_expense` refuses dates after today (Africa/Harare). Cash leaves on the expense date. |
+
+**Security fix (found while testing).** Every database function, including internal helpers and server-only functions, could be executed with the public anon key. Migration 2's per-schema revoke can't remove PostgreSQL's built-in PUBLIC grant. `…13_sec_function_privileges.sql` revokes it role-wide. `tests/db/security.test.ts` now checks that the helpers are refused.
+
+**Back-fill.** `backfill_shop(shop)` fills in the history older shops lack:
+- expense rates;
+- movement costs;
+- sale shifts;
+- voided-payment flags;
+- opening stock;
+- supplier ledgers from goods received, with paid-on-receipt payments recorded as method "Not recorded";
+- a "Balance brought forward" row for supplier and customer balances their ledgers don't explain;
+- cash movements for past cash sales, change, voids and cash expenses.
+
+It can be run again without adding anything. The migration runs it for every shop, then makes the new columns NOT NULL. The import calls it after inserting.
+
+**Limits:**
+- Debt payments imported from the browser-only app have no method, so they add no cash movement.
+- Cash on hand counts movements only, not shift floats.
