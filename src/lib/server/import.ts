@@ -25,6 +25,20 @@ export interface ImportResult {
 
 const uuid = () => crypto.randomUUID();
 
+/** The rate in force at the end of a Harare day: the same rule as _rate_on() in the database. */
+function rateOn(db: DB, date: string): number {
+  const end = Date.parse(`${date}T00:00:00+02:00`) + 86_400_000;
+  const byTime = [...db.rates].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  return [...byTime].reverse().find((r) => Date.parse(r.at) < end)?.rate ?? byTime[0]?.rate ?? 1;
+}
+
+/** A movement's unit cost when the old app didn't keep one: its sale line's cost, else the product's average cost. */
+function unitCostOf(db: DB, m: DB["movements"][number]): number {
+  if (m.unitCostMinor != null) return m.unitCostMinor;
+  const line = db.sales.find((s) => s.number === m.ref)?.items.find((i) => i.productId === m.productId);
+  return line?.unitCostMinor ?? db.products.find((p) => p.id === m.productId)?.avgCostMinor ?? 0;
+}
+
 async function insert(admin: SupabaseClient, table: string, rows: Record<string, unknown>[]) {
   for (let i = 0; i < rows.length; i += 500) {
     const { error } = await admin.from(table).insert(rows.slice(i, i + 500));
@@ -121,11 +135,11 @@ export async function importShopDb(admin: SupabaseClient, db: DB, opts: ImportOp
     }))));
     await insert(admin, "sale_payments", sales.flatMap((s) => s.payments.filter((p) => methodId.has(p.methodId)).map((p, n) => ({
       shop_id: shopId, sale_id: saleId.get(s.id), line: n + 1, method_id: methodId.get(p.methodId), method_name: p.methodName, kind: p.kind,
-      currency: p.currency, amount_minor: p.amountMinor, reference: p.reference ?? null, created_at: s.at, created_by: by(s.cashierId),
+      currency: p.currency, amount_minor: p.amountMinor, reference: p.reference ?? null, voided: s.status === "voided", created_at: s.at, created_by: by(s.cashierId),
     }))));
 
     await insert(admin, "stock_movements", db.movements.filter((m) => productId.has(m.productId)).map((m) => ({
-      shop_id: shopId, product_id: productId.get(m.productId), at: m.at, type: m.type, qty: m.qty, unit_cost_minor: m.unitCostMinor ?? null, ref: m.ref, created_at: m.at, created_by: by(m.userId),
+      shop_id: shopId, product_id: productId.get(m.productId), at: m.at, type: m.type, qty: m.qty, unit_cost_minor: unitCostOf(db, m), ref: m.ref, created_at: m.at, created_by: by(m.userId),
     })));
     await insert(admin, "adjustments", db.adjustments.filter((a) => productId.has(a.productId)).map((a) => ({
       shop_id: shopId, number: a.number, at: a.at, product_id: productId.get(a.productId), qty: a.qty, reason: a.reason, note: a.note, created_at: a.at, created_by: by(a.userId),
@@ -136,10 +150,15 @@ export async function importShopDb(admin: SupabaseClient, db: DB, opts: ImportOp
       shop_id: shopId, stock_take_id: takeId.get(t.id), product_id: productId.get(l.productId), expected: l.expected, counted: l.counted, created_by: by(t.userId),
     }))));
 
-    await insert(admin, "expenses", db.expenses.map((e) => ({
+    await insert(admin, "expenses", db.expenses.map((e) => {
+      // Older exports kept no rate: use the one in force on the expense date (BUG-01).
+      const rate = e.rate ?? rateOn(db, e.date);
+      const usd = e.amountUsdMinor ?? (e.currency === "USD" ? e.amountMinor : Math.max(1, Math.round(e.amountMinor / rate)));
+      return {
       shop_id: shopId, number: e.number, date: e.date, category: e.category, description: e.description, currency: e.currency, amount_minor: e.amountMinor,
-      rate: e.rate ?? null, amount_usd_minor: e.amountUsdMinor ?? null, method: e.method, reference: e.reference, status: e.status, void_reason: e.voidReason ?? null, created_by: owner,
-    })));
+      rate, amount_usd_minor: usd, method: e.method, reference: e.reference, status: e.status, void_reason: e.voidReason ?? null, created_by: owner,
+      };
+    }));
     await insert(admin, "rates", db.rates.map((r) => ({ shop_id: shopId, at: r.at, rate: r.rate, set_by_name: r.setBy, created_at: r.at, created_by: owner })));
     await insert(admin, "notifications", db.notifications.map((n) => ({ shop_id: shopId, at: n.at, kind: n.kind, title: n.title, body: n.body, read: n.read, href: n.href ?? null, created_at: n.at })));
     await insert(admin, "subscription_payments", db.subscriptionPayments.filter((p) => p.shopId === db.shop.id).map((p) => ({
@@ -152,6 +171,11 @@ export async function importShopDb(admin: SupabaseClient, db: DB, opts: ImportOp
     // Carry on numbering where the browser left off.
     const counters = Object.entries(db.counters).filter(([, v]) => Number.isFinite(v) && v > 0);
     await insert(admin, "counters", counters.map(([name, value]) => ({ shop_id: shopId, name, value })));
+
+    // Fill in the history the old app didn't keep: opening stock, supplier and customer ledgers,
+    // cash movements, sale shifts (see supabase/migrations/*_backfill.sql).
+    const { error: fill } = await admin.rpc("backfill_shop", { p_shop: shopId });
+    if (fill) throw new Error(`backfill_shop: ${fill.message}`);
 
     return { shopId, users: created };
   } catch (e) {
