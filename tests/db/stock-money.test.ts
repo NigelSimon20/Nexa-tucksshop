@@ -50,18 +50,45 @@ describe("adjustments and stock takes", () => {
     const salt = await addProduct(s, "Salt", 120, 80, 10);
     await call(s.owner, "record_stock_take", { p_lines: [{ product_id: salt, counted: 6 }] });
     expect((await product(s, salt)).stock).toBe(6);
-    const { data: mv } = await s.admin.from("stock_movements").select("type, qty").eq("product_id", salt);
+    const { data: mv } = await s.admin.from("stock_movements").select("type, qty").eq("product_id", salt).neq("type", "opening");
     expect(mv).toEqual([{ type: "count", qty: -4 }]);
     const { count } = await s.admin.from("adjustments").select("id", { count: "exact", head: true }).eq("product_id", salt);
     expect(count).toBe(0);
   });
 
-  it("today (BUG-07): opening stock has no movement, so the ledger does not add up to stock", async () => {
-    const p = await addProduct(s, "Ledger", 300, 150, 2);
-    await call(s.owner, "receive_stock", { p: { supplier_id: s.supplierId, invoice_ref: "", paid: true, payment: { method_id: s.method["cash-usd"] }, items: [{ product_id: p, qty: 8, unit_cost_minor: 260 }] } });
-    const { data: mv } = await s.admin.from("stock_movements").select("qty").eq("product_id", p);
-    expect((await product(s, p)).stock).toBe(10);
-    expect(mv!.reduce((t, m) => t + m.qty, 0)).toBe(8);
+  describe("BUG-07: the stock ledger reconciles", () => {
+    const movements = async (shop: TestShop, id: string) =>
+      (await shop.admin.from("stock_movements").select("type, qty, unit_cost_minor").eq("product_id", id)).data!.map((m) => ({ ...m, unit_cost_minor: Number(m.unit_cost_minor) }));
+
+    it("a new product's opening stock is a movement at its cost", async () => {
+      const shop = await makeShop();
+      const id = await call<string>(shop.owner, "save_product", { p: { name: "Matches", category: "Household", price_minor: 50, avg_cost_minor: 30, stock: 12, reorder_at: 2 } });
+      expect(await movements(shop, id)).toEqual([{ type: "opening", qty: 12, unit_cost_minor: 30 }]);
+    });
+
+    it("editing a product cannot change its stock", async () => {
+      const shop = await makeShop();
+      const id = await call<string>(shop.owner, "save_product", { p: { name: "Candles", category: "Household", price_minor: 100, avg_cost_minor: 60, stock: 5, reorder_at: 1 } });
+      await expect(call(shop.owner, "save_product", { p: { id, name: "Candles", category: "Household", price_minor: 100, avg_cost_minor: 60, stock: 9, reorder_at: 1 } }))
+        .rejects.toThrow("Change stock with an adjustment or a stock take");
+      expect((await product(shop, id)).stock).toBe(5);
+    });
+
+    it("every kind of change keeps stock equal to the sum of movements, and a direct edit is caught", async () => {
+      const shop = await makeShop();
+      const p = await call<string>(shop.owner, "save_product", { p: { name: "Soap", category: "Household", price_minor: 100, avg_cost_minor: 60, stock: 20, reorder_at: 1 } });
+      const sale = await call<{ id: string }>(shop.cashier, "complete_sale", { p: saleInput([[p, 3]], [{ method_id: shop.method["cash-usd"]!, amount_minor: 300 }]) });
+      await call(shop.owner, "void_sale", { p_id: sale.id, p_reason: "Wrong item" });
+      await call(shop.owner, "adjust_stock", { p: { product_id: p, qty: -2, reason: "damaged", note: "" } });
+      await call(shop.owner, "receive_stock", { p: { supplier_id: shop.supplierId, paid: false, items: [{ product_id: p, qty: 6, unit_cost_minor: 70 }] } });
+      await call(shop.owner, "record_stock_take", { p_lines: [{ product_id: p, counted: 21 }] });
+      const check = async () => (await shop.admin.rpc("stock_ledger_mismatches", { p_shop: shop.shopId })).data as unknown[];
+      expect(await check()).toEqual([]);
+
+      await shop.admin.from("products").update({ stock: 99 }).eq("id", p);
+      expect(await check()).toMatchObject([{ product_id: p, stock: 99, ledger: 21 }]);
+      await shop.admin.from("products").update({ stock: 21 }).eq("id", p);
+    });
   });
 });
 

@@ -41,6 +41,8 @@ jobs:
       - run: npm run check:bundle
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      # The demo shop the browser tests used must still reconcile (BUG-07).
+      - run: npm run check:ledger
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

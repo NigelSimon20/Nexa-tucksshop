@@ -45,7 +45,18 @@ export interface TestShop {
 const shops: string[] = [];
 afterAll(async () => {
   const admin = adminClient();
+  // BUG-07: after everything this file did, every product's stock still equals the sum of its movements.
+  const problems: string[] = [];
+  for (const code of shops) {
+    const { data: shop } = await admin.from("shops").select("id").eq("code", code).maybeSingle();
+    if (!shop) continue;
+    const { data, error } = await admin.rpc("stock_ledger_mismatches", { p_shop: shop.id });
+    if (error) problems.push(`${code}: ${error.message}`);
+    else if (data?.length) problems.push(`Stock ledger does not reconcile in ${code}: ${JSON.stringify(data)}`);
+  }
+  // Delete the shops whatever the check found, then report it.
   for (const code of shops) await deleteShop(admin, code);
+  if (problems.length) throw new Error(problems.join("\n"));
 });
 
 /** A fresh shop at rate 26.75 with an owner, a cashier and a supplier. Deleted after the file's tests. */
@@ -75,7 +86,10 @@ export async function makeShop(): Promise<TestShop> {
   };
 }
 
-/** Insert a product directly (service role). Returns its id. */
+/**
+ * Insert a product directly (service role) with its opening stock movement, as backfill_shop()
+ * does for imported shops. Allows set-ups the app would refuse, such as negative stock.
+ */
 export async function addProduct(s: TestShop, name: string, priceMinor: number, avgCostMinor: number, stock: number, extra: Record<string, unknown> = {}): Promise<string> {
   const { data, error } = await s.admin
     .from("products")
@@ -83,6 +97,12 @@ export async function addProduct(s: TestShop, name: string, priceMinor: number, 
     .select("id")
     .single();
   if (error) throw error;
+  if (stock !== 0) {
+    const { error: mvError } = await s.admin
+      .from("stock_movements")
+      .insert({ shop_id: s.shopId, product_id: data.id, type: "opening", qty: stock, unit_cost_minor: avgCostMinor, ref: "Opening stock", at: new Date(Date.now() - 60_000).toISOString() });
+    if (mvError) throw mvError;
+  }
   return data.id as string;
 }
 

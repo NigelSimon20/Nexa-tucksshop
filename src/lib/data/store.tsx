@@ -324,7 +324,10 @@ function useStoreValue() {
         {
           p: {
             id: p.id ?? null, barcode: p.barcode, name: p.name, category: p.category, price_minor: p.priceMinor, avg_cost_minor: p.avgCostMinor,
-            stock: p.stock, reorder_at: p.reorderAt, unit: p.unit, favourite: p.favourite, active: p.active,
+            // Stock is only set when a product is created (its opening stock); after that only
+            // adjustments, stock takes, sales and goods received change it.
+            ...(p.id ? {} : { stock: p.stock }),
+            reorder_at: p.reorderAt, unit: p.unit, favourite: p.favourite, active: p.active,
           },
         },
         ["products"],
