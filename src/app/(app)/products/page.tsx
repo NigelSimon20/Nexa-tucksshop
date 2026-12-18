@@ -4,9 +4,9 @@ import { useRef, useState, type FormEvent } from "react";
 import { Icons } from "@/components/icons";
 import { Button, Card, Checkbox, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, StockBadge, Table, Td, attempt } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
-import { stockStatus } from "@/lib/data/selectors";
+import { stockStatus, userName } from "@/lib/data/selectors";
 import { downloadCsv, parseCsv } from "@/lib/csv";
-import { money, parseMoney } from "@/lib/format";
+import { dateTime, money, parseMoney } from "@/lib/format";
 import type { Product } from "@/lib/types";
 
 export default function ProductsPage() {
@@ -150,6 +150,7 @@ function ProductForm({ product, categories, onClose, onSave }: { product: Produc
     active: product?.active ?? true,
   });
   const [error, setError] = useState<string | null>(null);
+  const [correcting, setCorrecting] = useState(false);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -205,9 +206,20 @@ function ProductForm({ product, categories, onClose, onSave }: { product: Produc
           <Field label="Selling price (USD)" hint="Includes any tax">
             <Input inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} required />
           </Field>
-          <Field label="Cost price (USD)" hint={product ? "Updated by goods received" : undefined}>
-            <Input inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} />
-          </Field>
+          {product ? (
+            <Field label="Average cost (USD)" hint="Changes through goods received or a cost correction">
+              <div className="flex h-10 items-center gap-3">
+                <span className="font-semibold tabular">{money(product.avgCostMinor)}</span>
+                <button type="button" className="text-sm font-semibold text-brand-700 hover:underline" onClick={() => setCorrecting(true)}>
+                  Correct cost
+                </button>
+              </div>
+            </Field>
+          ) : (
+            <Field label="Cost price (USD)">
+              <Input inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} />
+            </Field>
+          )}
           <Field label="Reorder when at">
             <Input inputMode="numeric" value={f.reorderAt} onChange={(e) => setF({ ...f, reorderAt: e.target.value })} />
           </Field>
@@ -217,6 +229,7 @@ function ProductForm({ product, categories, onClose, onSave }: { product: Produc
             <Input inputMode="numeric" value={f.openingStock} onChange={(e) => setF({ ...f, openingStock: e.target.value })} className="w-40" />
           </Field>
         )}
+        {product && <PriceHistory productId={product.id} />}
         <Checkbox label="Favourite (shown first on the till)" checked={f.favourite} onChange={(v) => setF({ ...f, favourite: v })} />
         <Checkbox label="Active (available to sell)" checked={f.active} onChange={(v) => setF({ ...f, active: v })} />
         <div className="flex justify-end gap-2">
@@ -226,6 +239,73 @@ function ProductForm({ product, categories, onClose, onSave }: { product: Produc
           <Button type="submit">Save product</Button>
         </div>
       </form>
+      {product && correcting && <CostCorrection product={product} onClose={() => setCorrecting(false)} />}
+    </Modal>
+  );
+}
+
+function PriceHistory({ productId }: { productId: string }) {
+  const { db } = useShop();
+  const rows = db.priceHistory.filter((h) => h.productId === productId).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);
+  if (!rows.length) return null;
+  return (
+    <details className="rounded-lg border border-slate-200 p-3 text-sm">
+      <summary className="cursor-pointer font-semibold">Price and cost history</summary>
+      <table className="mt-2 w-full">
+        <tbody>
+          {rows.map((h) => (
+            <tr key={h.id} className="border-t border-slate-100">
+              <td className="py-1">{dateTime(h.at)}</td>
+              <td className="py-1 tabular">Price {money(h.priceMinor)}</td>
+              <td className="py-1 tabular">Cost {money(h.avgCostMinor)}</td>
+              <td className="py-1 text-slate-500">{userName(db, h.userId)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
+  );
+}
+
+/** Correct a wrong cost: revalues the stock on hand, and the difference goes to the P&L. */
+function CostCorrection({ product, onClose }: { product: Product; onClose: () => void }) {
+  const { correctCost } = useShop();
+  const [cost, setCost] = useState((product.avgCostMinor / 100).toFixed(2));
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const newCost = parseMoney(cost);
+  const effect = Number.isNaN(newCost) ? 0 : Math.round(Math.max(0, product.stock) * (newCost - product.avgCostMinor));
+  return (
+    <Modal open onClose={onClose} title={`Correct the cost of ${product.name}`}>
+      <div className="space-y-4">
+        <ErrorText error={error} />
+        <p className="text-sm text-slate-600">
+          Use this only when the cost is wrong (for example, a goods received entry with the wrong price). The {Math.max(0, product.stock)} {product.unit} in stock are revalued
+          and the difference shows on the profit and loss as a stock revaluation.
+        </p>
+        <Field label="Correct cost (USD)" hint={`Now ${money(product.avgCostMinor)}`}>
+          <Input inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} />
+        </Field>
+        <Field label="Why">
+          <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Invoice INV-77 was US$2.60, not US$2.06" />
+        </Field>
+        {effect !== 0 && <p className="text-sm font-semibold">Effect on profit: {effect > 0 ? "+" : ""}{money(effect)}</p>}
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            onClick={() =>
+              void attempt(async () => {
+                if (Number.isNaN(newCost)) throw new Error("Enter a cost like 1.20");
+                await correctCost(product.id, newCost, note.trim());
+              }, setError).then((ok) => ok && onClose())
+            }
+          >
+            Save correction
+          </Button>
+        </div>
+      </div>
     </Modal>
   );
 }

@@ -120,11 +120,22 @@ async function loadNotifications(sb: SupabaseClient): Promise<Pick<DB, "notifica
   return { notifications: rows.map((r) => ({ id: s(r.id), at: s(r.at), kind: s(r.kind) as DB["notifications"][number]["kind"], title: s(r.title), body: s(r.body), read: Boolean(r.read), ...(r.href ? { href: s(r.href) } : {}) })) };
 }
 
-async function loadStock(sb: SupabaseClient): Promise<Pick<DB, "movements" | "adjustments" | "stockTakes">> {
-  const [mv, adj, takes, lines] = await Promise.all([all(sb, "stock_movements", "at"), all(sb, "adjustments", "at", false), all(sb, "stock_takes", "at", false), all(sb, "stock_take_lines")]);
+async function loadStock(sb: SupabaseClient): Promise<Pick<DB, "movements" | "adjustments" | "stockTakes" | "costCorrections" | "priceHistory">> {
+  const [mv, adj, takes, lines, cc, history] = await Promise.all([
+    all(sb, "stock_movements", "at"), all(sb, "adjustments", "at", false), all(sb, "stock_takes", "at", false), all(sb, "stock_take_lines"),
+    all(sb, "cost_corrections", "at", false), all(sb, "product_price_history", "at"),
+  ]);
   const linesBy = groupBy(lines, (l) => s(l.stock_take_id));
   return {
-    movements: mv.map((m) => ({ id: s(m.id), productId: s(m.product_id), at: s(m.at), type: s(m.type) as DB["movements"][number]["type"], qty: n(m.qty), ref: s(m.ref), userId: s(m.created_by) })),
+    movements: mv.map((m) => ({
+      id: s(m.id), productId: s(m.product_id), at: s(m.at), type: s(m.type) as DB["movements"][number]["type"], qty: n(m.qty),
+      unitCostMinor: m.unit_cost_minor === null || m.unit_cost_minor === undefined ? null : n(m.unit_cost_minor), ref: s(m.ref), userId: s(m.created_by),
+    })),
+    costCorrections: cc.map((c) => ({
+      id: s(c.id), number: s(c.number), at: s(c.at), productId: s(c.product_id), qty: n(c.qty), oldCostMinor: n(c.old_cost_minor),
+      newCostMinor: n(c.new_cost_minor), valueMinor: n(c.value_minor), note: s(c.note), userId: s(c.created_by),
+    })),
+    priceHistory: history.map((h) => ({ id: s(h.id), productId: s(h.product_id), at: s(h.at), priceMinor: n(h.price_minor), avgCostMinor: n(h.avg_cost_minor), userId: s(h.created_by) })),
     adjustments: adj.map((a) => ({ id: s(a.id), number: s(a.number), at: s(a.at), productId: s(a.product_id), qty: n(a.qty), reason: s(a.reason) as DB["adjustments"][number]["reason"], note: s(a.note), userId: s(a.created_by) })),
     stockTakes: takes.map((t) => ({ id: s(t.id), number: s(t.number), at: s(t.at), userId: s(t.created_by), lines: (linesBy.get(s(t.id)) ?? []).map((l) => ({ productId: s(l.product_id), expected: n(l.expected), counted: n(l.counted) })) })),
   };
@@ -220,7 +231,7 @@ const LOADERS: Record<Topic, (sb: SupabaseClient, shopId: string) => Promise<Par
 
 export const EMPTY_DB: Omit<DB, "shop" | "settings"> = {
   version: 0, users: [], products: [], categories: [], customers: [], customerLedger: [], suppliers: [], supplierLedger: [], receipts: [],
-  paymentMethods: [], sales: [], expenses: [], expenseCategories: [], shifts: [], movements: [], cashMovements: [], adjustments: [],
+  paymentMethods: [], sales: [], expenses: [], expenseCategories: [], shifts: [], movements: [], cashMovements: [], adjustments: [], costCorrections: [], priceHistory: [],
   stockTakes: [], rates: [], notifications: [], subscriptionPayments: [], held: [], platformShops: [], counters: {},
 };
 

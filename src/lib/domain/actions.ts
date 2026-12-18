@@ -102,7 +102,7 @@ export function completeSale(d: DB, ctx: Ctx, input: CompleteSaleInput): Sale {
   for (const it of items) {
     const p = d.products.find((x) => x.id === it.productId)!;
     p.stock -= it.qty;
-    d.movements.push({ id: ctx.uid(), productId: p.id, at: sale.at, type: "sale", qty: -it.qty, ref: sale.number, userId: me.id });
+    d.movements.push({ id: ctx.uid(), productId: p.id, at: sale.at, type: "sale", qty: -it.qty, unitCostMinor: it.unitCostMinor, ref: sale.number, userId: me.id });
     if (p.stock <= p.reorderAt)
       d.notifications.unshift({ id: ctx.uid(), at: sale.at, kind: p.stock <= 0 ? "out_of_stock" : "low_stock", title: p.stock <= 0 ? `${p.name} is out of stock` : `${p.name} is running low`, body: `${Math.max(0, p.stock)} left (reorder at ${p.reorderAt}).`, read: false, href: "/stock" });
   }

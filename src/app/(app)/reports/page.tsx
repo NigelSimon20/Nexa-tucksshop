@@ -148,11 +148,12 @@ function build(db: DB, key: string, range: { from: string; to: string }, cashier
           { cells: ["Gross profit", money(s.gross)], bold: true },
           ...pl.expensesByCategory.map(([c, v]) => ({ cells: [`Expense: ${c}`, money(-v)], negative: true })),
           { cells: ["Stock losses and adjustments (damage, expiry, theft)", money(pl.lossValue)], negative: pl.lossValue < 0 },
+          ...(pl.costCorrections ? [{ cells: ["Stock revaluation (cost corrections)", money(pl.costCorrections)], negative: pl.costCorrections < 0 }] : []),
           { cells: ["Net operating profit", money(pl.net)], bold: true },
         ],
         notes: [
           `${s.count} sales. Credit sales included in revenue: ${money(s.credit)}.`,
-          "Revenue counts credit sales when sold, not when paid. Cost of goods uses weighted-average cost at the time of each sale. ZiG expenses count at the rate in force on their date, fixed when they were recorded.",
+          "Revenue counts credit sales when sold, not when paid. Cost of goods uses weighted-average cost at the time of each sale. ZiG expenses count at the rate in force on their date, fixed when they were recorded. Stock losses are valued at the cost when they happened.",
         ],
       };
     }

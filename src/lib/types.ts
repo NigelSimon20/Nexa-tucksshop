@@ -205,7 +205,33 @@ export interface StockMovement {
   at: string;
   type: "opening" | "sale" | "receipt" | "adjustment" | "count" | "void";
   qty: number; // + in, - out
+  /** Cost of each unit when it moved, USD cents. Losses are valued at this, never at today's cost. */
+  unitCostMinor: number | null;
   ref: string;
+  userId: string;
+}
+
+/** A correction of a product's cost: revalues the stock on hand, posted to the P&L. */
+export interface CostCorrection {
+  id: string;
+  number: string;
+  at: string;
+  productId: string;
+  qty: number;
+  oldCostMinor: number;
+  newCostMinor: number;
+  /** qty × (new − old), USD cents: + stock worth more, − worth less. */
+  valueMinor: number;
+  note: string;
+  userId: string;
+}
+
+export interface PriceHistoryEntry {
+  id: string;
+  productId: string;
+  at: string;
+  priceMinor: number;
+  avgCostMinor: number;
   userId: string;
 }
 
@@ -307,6 +333,8 @@ export interface DB {
   movements: StockMovement[];
   cashMovements: CashMovement[];
   adjustments: StockAdjustment[];
+  costCorrections: CostCorrection[];
+  priceHistory: PriceHistoryEntry[];
   stockTakes: StockTake[];
   rates: ExchangeRate[];
   notifications: Notification[];

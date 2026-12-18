@@ -176,7 +176,7 @@ export function createSeed(now = new Date()): DB {
       const cashierId = rand() < 0.6 ? "u-tatenda" : "u-chipo";
       sales.push({ id: `s-${saleNo}`, number, at, cashierId, customerId, items, discountMinor: 0, totalMinor: total, payments, changeMinor, changeCurrency, creditMinor, rate, status: "completed" });
       for (const it of items) {
-        movements.push({ id: `mv-s${saleNo}-${it.productId}`, productId: it.productId, at, type: "sale", qty: -it.qty, ref: number, userId: cashierId });
+        movements.push({ id: `mv-s${saleNo}-${it.productId}`, productId: it.productId, at, type: "sale", qty: -it.qty, unitCostMinor: it.unitCostMinor, ref: number, userId: cashierId });
       }
       if (customerId) {
         const c = customers.find((x) => x.id === customerId)!;
@@ -227,7 +227,7 @@ export function createSeed(now = new Date()): DB {
   ];
   for (const r of receipts)
     for (const it of r.items)
-      movements.push({ id: `mv-${r.id}-${it.productId}`, productId: it.productId, at: r.at, type: "receipt", qty: it.qty, ref: r.number, userId: "u-chipo" });
+      movements.push({ id: `mv-${r.id}-${it.productId}`, productId: it.productId, at: r.at, type: "receipt", qty: it.qty, unitCostMinor: it.unitCostMinor, ref: r.number, userId: "u-chipo" });
 
   const suppliers = [
     { id: "sup-1", name: "Gift's Wholesale", phone: "0774 555 010", balanceMinor: 10860 },
@@ -289,6 +289,8 @@ export function createSeed(now = new Date()): DB {
     movements,
     cashMovements: [], // written by backfill_shop() on import, from the sales and expenses
     adjustments: [],
+    costCorrections: [],
+    priceHistory: [],
     stockTakes: [],
     rates: [
       { id: "r-2", at: harareToIso(addDays(today, -1), 16, 23), rate: 26.75, setBy: "Chipo Moyo" },

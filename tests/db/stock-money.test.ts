@@ -92,6 +92,45 @@ describe("adjustments and stock takes", () => {
   });
 });
 
+describe("BUG-04/08: cost and price history", () => {
+  const newProduct = (shop: TestShop) =>
+    call<string>(shop.owner, "save_product", { p: { name: "Oil", category: "Groceries", price_minor: 300, avg_cost_minor: 100, stock: 10, reorder_at: 2 } });
+  const edit = (shop: TestShop, id: string, extra: Record<string, unknown>) =>
+    call(shop.owner, "save_product", { p: { id, name: "Oil", category: "Groceries", price_minor: 300, reorder_at: 2, ...extra } });
+
+  it("cost cannot be edited on the product; a price change is kept in the history", async () => {
+    const shop = await makeShop();
+    const id = await newProduct(shop);
+    await expect(edit(shop, id, { avg_cost_minor: 150 })).rejects.toThrow("Cost changes through goods received or a cost correction");
+    await edit(shop, id, { price_minor: 350 });
+    const { data } = await shop.admin.from("product_price_history").select("price_minor, avg_cost_minor, created_by").eq("product_id", id).order("at");
+    expect(data!.map((h) => [h.price_minor, Number(h.avg_cost_minor), h.created_by])).toEqual([[300, 100, shop.ownerId], [350, 100, shop.ownerId]]);
+  });
+
+  it("a cost correction revalues the stock on hand and posts the difference", async () => {
+    const shop = await makeShop();
+    const id = await newProduct(shop);
+    await expect(call(shop.cashier, "correct_cost", { p: { product_id: id, new_cost_minor: 120, note: "x" } })).rejects.toThrow("Not allowed");
+    await expect(call(shop.owner, "correct_cost", { p: { product_id: id, new_cost_minor: 120, note: "" } })).rejects.toThrow("Say why");
+    await call(shop.owner, "correct_cost", { p: { product_id: id, new_cost_minor: 120, note: "Invoice price was 1.20" } });
+    expect((await product(shop, id)).avg_cost_minor).toBe(120);
+    const { data } = await shop.admin.from("cost_corrections").select("qty, old_cost_minor, new_cost_minor, value_minor, note").eq("product_id", id).single();
+    expect({ ...data, old_cost_minor: Number(data!.old_cost_minor), new_cost_minor: Number(data!.new_cost_minor) })
+      .toEqual({ qty: 10, old_cost_minor: 100, new_cost_minor: 120, value_minor: 200, note: "Invoice price was 1.20" });
+    const db = await loadDb(shop);
+    expect(profitAndLoss(db, { from: shop.today, to: shop.today }).costCorrections).toBe(200);
+  });
+
+  it("a loss is valued at the cost when it happened, not today's cost", async () => {
+    const shop = await makeShop();
+    const oil = await addProduct(shop, "Oil", 300, 150, 3);
+    await call(shop.owner, "adjust_stock", { p: { product_id: oil, qty: -1, reason: "damaged", note: "" } });
+    await call(shop.owner, "receive_stock", { p: { supplier_id: shop.supplierId, paid: false, items: [{ product_id: oil, qty: 8, unit_cost_minor: 260 }] } });
+    expect((await product(shop, oil)).avg_cost_minor).toBe(238);
+    expect(profitAndLoss(await loadDb(shop), { from: shop.today, to: shop.today }).lossValue).toBe(-150);
+  });
+});
+
 describe("customers, suppliers, expenses, rate", () => {
   describe("BUG-02: customer payments in ZiG", () => {
     let shop: TestShop;

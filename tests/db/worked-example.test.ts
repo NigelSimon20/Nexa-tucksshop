@@ -42,11 +42,11 @@ describe("worked example from the QA audit, through Supabase", () => {
     expect([x.revenue, x.cost, x.gross]).toEqual([26800, 18947, 7853]);
   });
 
-  it("now (after BUG-01): the P&L reports 37.15", () => {
+  it("now (after BUG-01, BUG-08): the P&L reports 38.03", () => {
     const pl = profitAndLoss(db, range);
     expect(pl.summary.expenses).toBe(3900);
-    expect(pl.lossValue).toBe(-238);
-    expect(pl.net).toBe(3715);
+    expect(pl.lossValue).toBe(-150); // the loss at the cost when it happened (BUG-08)
+    expect(pl.net).toBe(3803);
   });
 
   it("now (BUG-03): the Dashboard reports 39.53", () => {

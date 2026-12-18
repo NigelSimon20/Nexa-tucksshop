@@ -125,7 +125,7 @@ export async function importShopDb(admin: SupabaseClient, db: DB, opts: ImportOp
     }))));
 
     await insert(admin, "stock_movements", db.movements.filter((m) => productId.has(m.productId)).map((m) => ({
-      shop_id: shopId, product_id: productId.get(m.productId), at: m.at, type: m.type, qty: m.qty, ref: m.ref, created_at: m.at, created_by: by(m.userId),
+      shop_id: shopId, product_id: productId.get(m.productId), at: m.at, type: m.type, qty: m.qty, unit_cost_minor: m.unitCostMinor ?? null, ref: m.ref, created_at: m.at, created_by: by(m.userId),
     })));
     await insert(admin, "adjustments", db.adjustments.filter((a) => productId.has(a.productId)).map((a) => ({
       shop_id: shopId, number: a.number, at: a.at, product_id: productId.get(a.productId), qty: a.qty, reason: a.reason, note: a.note, created_at: a.at, created_by: by(a.userId),

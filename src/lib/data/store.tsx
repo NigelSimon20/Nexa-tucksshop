@@ -323,15 +323,18 @@ function useStoreValue() {
         "save_product",
         {
           p: {
-            id: p.id ?? null, barcode: p.barcode, name: p.name, category: p.category, price_minor: p.priceMinor, avg_cost_minor: p.avgCostMinor,
-            // Stock is only set when a product is created (its opening stock); after that only
-            // adjustments, stock takes, sales and goods received change it.
-            ...(p.id ? {} : { stock: p.stock }),
+            id: p.id ?? null, barcode: p.barcode, name: p.name, category: p.category, price_minor: p.priceMinor,
+            // Cost and stock are only set when a product is created. After that, goods received and
+            // cost corrections change the cost; adjustments, stock takes and sales change the stock.
+            ...(p.id ? {} : { avg_cost_minor: p.avgCostMinor, stock: p.stock }),
             reorder_at: p.reorderAt, unit: p.unit, favourite: p.favourite, active: p.active,
           },
         },
         ["products"],
       );
+    },
+    async correctCost(productId: string, newCostMinor: number, note: string) {
+      await rpc("correct_cost", { p: { product_id: productId, new_cost_minor: newCostMinor, note } }, ["products", "stock"]);
     },
     async toggleFavourite(id: string) {
       await rpc("toggle_favourite", { p_id: id }, ["products"]);

@@ -47,6 +47,8 @@ export function makeDb(over: Partial<DB> = {}): DB {
     movements: [],
     cashMovements: [],
     adjustments: [],
+    costCorrections: [],
+    priceHistory: [],
     stockTakes: [],
     rates: [{ id: "r-1", at: AT, rate: 26.75, setBy: OWNER.fullName }],
     notifications: [],
