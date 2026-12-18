@@ -1,0 +1,107 @@
+# Architecture notes (before the QA fixes)
+
+Written 2026-12-18, at commit `d16a2ae`. That commit is also what `origin/main` points to, so it is the code the audit tested.
+
+## What the app is today
+
+- **Stack:** Next.js 16.5 (App Router, Turbopack, Cache Components), React 19.3, Tailwind 4, TypeScript. `@supabase/ssr` and `@supabase/supabase-js` are installed, but nothing calls them except a status check on the Settings page.
+- **No tests**, no test runner, and no CI.
+- **Every page is a client component.** There are no server actions, route handlers or middleware/proxy. The only server-side code is the redirect logic in `src/app/page.tsx`, and that runs in the browser too.
+
+## Data layer
+
+| Thing | Where |
+|---|---|
+| The only read/write point | `src/lib/data/store.tsx` holds the module-level store and is read through `useSyncExternalStore`. Every page calls `useStore()` or `useShop()`. |
+| Persistence | The `nexa-demo-db` localStorage key, read in `loadOnce()` (line 67) and written in `setState()` (line 82). `DB_VERSION` (seed.ts) forces a reseed when the stored shape is old. |
+| Session | The `nexa-demo-session` localStorage key: an unsigned `{kind, userId}`. Anyone can edit it. |
+| Seed | `src/lib/data/seed.ts`: a deterministic random generator. It makes about 14 days of sales relative to *today*, 18 products, 3 customers, 3 suppliers and 4 expenses. |
+| Writes | Each action calls `commit(fn)`, which runs `structuredClone(db)`, then `fn(draft)`, then persists. There is no audit trail and no server. |
+| Read-side calculations | `src/lib/data/selectors.ts` holds `summary`, `cashOnHand`, `byMethod`, `stockValue` and others. |
+| Types | `src/lib/types.ts` |
+| Money helpers | `src/lib/format.ts` holds `money`, `parseMoney` and `convert`. Rates are stored as ZiG per 1 USD. |
+| CSV | `src/lib/csv.ts` holds `toCsv`, `downloadCsv` and `parseCsv`. Values are only quoted when they contain `",\n`. |
+| Unused schema | `supabase/migrations/0001_init.sql` was never applied anywhere. Its table names differ from the brief (`profiles` instead of `memberships`, `goods_receipts` instead of `goods_received`, `exchange_rates` instead of `rates`). I'll replace it rather than migrate from it. |
+
+Money is already stored in integer minor units. Floats come in through two calculations: dividing by the rate, and the weighted-average cost (`avgCostMinor` is a float with no defined precision).
+
+## Auth, roles and routing
+
+- **Sign-in** is `signIn()` in store.tsx, lines 120–135. The password is checked against the bundled `DEMO_PASSWORD`, and the error message prints it (BUG-12/21). The names `admin` and `rudo` return `{kind:"platform"}`.
+- **Roles** are checked by `can(role, "manage"|"sell"|"owner")`. The check is only used to *hide* things: menu items in `Shell.tsx` `visibleNav()`, plus a few buttons. No route checks the role, so every `(app)` page opens for any signed-in user (BUG-11). Store actions check `me` only for shifts. `setRate` doesn't check the role at all.
+- **The login page** (`src/app/(auth)/login/page.tsx`) shows demo-account buttons and the password (SEC-12).
+- **Subscription page:** `subscription/page.tsx:65` shows the placeholder "EcoCash merchant 000000" (SEC-12).
+
+## The findings in the code
+
+| Bug | Cause |
+|---|---|
+| BUG-01 | `selectors.ts:23` and `reports/page.tsx:142` convert ZiG expenses with `db.rates[0]`, which is *today's* rate. `Expense` has no `rate` or `amountUsdMinor` field. |
+| BUG-02 | `receiveCustomerPayment(id, amountMinor, method)` takes no currency. The amount is always subtracted as USD. |
+| BUG-03 | The Dashboard uses `summary().net`, which has no stock-loss line. The P&L adds `lossValue` on top. These are two formulas. |
+| BUG-04 | `reports/page.tsx:144` values losses at `product.avgCostMinor` *now*. Movements don't store a unit cost. |
+| BUG-24 | That loss line reads only `db.adjustments`. Stock-take differences are written as `count` movements (`store.tsx:319`) and never counted. |
+| BUG-05 | `paySupplier(id, amount)` only decrements `balanceMinor`. It records no method, reference, ledger entry or cash entry. |
+| BUG-06 | `cashOnHand()` (`selectors.ts:74`) is derived from sales and expenses only. Customer collections and supplier payments are missing from it. |
+| BUG-07 | Seeded opening stock and new products never write an opening movement. `StockMovement` has no `unitCostMinor`. |
+| BUG-08 | The product form lets anyone edit `avgCostMinor` and `priceMinor` freely, with no history. |
+| BUG-10 | `recordExpense` doesn't validate the date. `cashOnHand` ignores dates altogether, so a future-dated expense reduces cash today. |
+| BUG-14 | `store.tsx:191` compares `x.reference === p.reference` exactly. |
+| BUG-09/25 | `openShift` blocks two open shifts *per cashier*, not per till. `closeShift` stores whatever expected figure the page passes in. Stock takes post immediately. |
+| BUG-26 | `voidSale` sets `status`, `voidReason` and the movements, but not `voidedBy` or `voidedAt`. |
+| BUG-22/23 | `toCsv` writes money as formatted strings and doesn't neutralise formulas or add a BOM. |
+
+## The worked example against this code
+
+The audit's figures come from its own test session on the live site (rate 30, a ZiG 267.50 expense, a stock take). The seed doesn't contain them: seeded sales are random and dated relative to today. The Phase 0 test therefore builds a small fixture with the same totals. Revenue is 268.00 and cost of goods 189.47. The USD expenses come to 29.00, plus ZiG 267.50 entered at rate 26.75 before the rate changes to 30. One damaged unit was recorded while its cost was 1.50 and has since risen to 2.38. A stock-take shortage of 4 units at a cost of 0.80 completes it.
+
+The P&L formula in this code gives:
+
+```
+78.53 − 29.00 − 8.92 (ZiG expense at today's rate) − 2.38 (loss at today's cost)
+= 38.23   (the stock-take shortage of 3.20 is missing)
+```
+
+Corrected, it gives `78.53 − 29.00 − 10.00 − 1.50 − 3.20 = 34.83`. Both figures match the brief.
+
+**One figure doesn't reproduce: the Dashboard's 39.53.** On the same data at the same moment, this code's Dashboard shows `78.53 − 29.00 − 8.92 = 40.61`, because it has no loss line. 39.53 is what the Dashboard showed *before* the rate change (`78.53 − 39.00`). So the audit probably read the Dashboard and the P&L at different times. The underlying finding still stands: the two screens use different formulas.
+
+## Plan per phase
+
+Each phase ends with tests passing, one commit per bug, and a stop for your review.
+
+**Phase 0: Safety net**
+- Add Vitest for logic and Playwright for flows. The Playwright script I used earlier becomes `e2e/`.
+- Pull the money calculations out of `store.tsx` and `reports/page.tsx` into pure functions in `src/lib/domain/`, without changing what they compute. This makes them testable.
+- Write characterisation tests: totals, split payments, change in each currency, credit, void, weighted-average cost, and P&L. Add the worked-example test asserting **38.23** today, plus a `test.fails` case for 34.83.
+- Add a GitHub Actions workflow that runs lint, typecheck, Vitest and build.
+
+**Phase 1: Foundation (BUG-13, 12, 21, 11, SEC-12)**
+- Write a new migration set with the brief's tables. Every table gets `shop_id`, `created_at`, `created_by` and RLS through `memberships`. Role checks live in SQL helpers.
+- All writes go through `security definer` RPCs, one transaction each: `complete_sale`, `void_sale`, `receive_goods`, `adjust_stock`, `set_rate` and the rest. `sales.client_tx_id` gets a unique index.
+- Replace `store.tsx` with a Supabase-backed data layer. Reads use RPCs/views plus Realtime, so a sale on one device shows on the others. Sales go through an IndexedDB outbox.
+- Use Supabase Auth with server-side sessions in cookies. Add `src/proxy.ts`, which is Next 16's name for middleware, as the route guard, plus a "Not allowed" page. Lockout uses a `login_attempts` table checked in a sign-in route handler. Idle timeout is 12 hours.
+- Add an import script that loads a `nexa-demo-db` JSON export into a shop.
+- Demo mode: see decision 2 below.
+- RPC tests run in Vitest against a local Supabase, using the Supabase CLI and Docker. Playwright tests cover each owner route as a cashier.
+
+**Phase 2: Money correctness** (BUG-02, 01, 05, 06, 07, 04/08, 03/24, 14, 10). Each bug gets a failing test first, then the fix in SQL and in the matching TS helper.
+- `profit_for_period()` becomes one function that both the Dashboard and the P&L call.
+- `cash_movements` becomes the only source for cash on hand.
+- Each stock movement carries its unit cost.
+- The stock-ledger check is a SQL query that runs in CI.
+
+**Phase 3: Controls and audit.** Blind cash-up with manager approval, stock-take approval, who and when on voids, expense photos in Storage, console confirm/reject/reverse with reasons, `audit_log` triggers, and returns, supplier returns and cash in/out.
+
+**Phase 4: Till usability.** BUG-15–18 and BUG-20, the over-limit flag, an honest sync status, phone layouts, and accessibility.
+
+**Phase 5: Reports and polish.** BUG-22, 23, 19/31 and 28, plus the five-group navigation and the status strip.
+
+**Phase 6: Release checks.** Two-device rerun, CI green, backup and restore, and `docs/RELEASE-NOTES.md`.
+
+## Decisions needed before Phase 1
+
+1. **Which Supabase project to build against.** The env vars are empty. Docker and the Supabase CLI (2.67) are installed, but the Docker daemon isn't running.
+2. **How demo mode works.** One option keeps the localStorage store as a second backend. The other makes demo mode a seeded demo shop in Supabase. The second gives one code path: the money logic exists only once in SQL, and the bundle carries no password.
+3. **How staff sign in.** Supabase Auth needs an email or phone. Staff today use a bare sign-in name, and many won't have email.
+4. **Platform console.** The `admin.` subdomain needs DNS and Vercel domain setup that I can't do from here. I'd build `/console` with its own login and TOTP 2FA now, and add the host-based routing when the domain exists.
