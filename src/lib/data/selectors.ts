@@ -1,8 +1,8 @@
 // Read-only calculations shared by the dashboard, reports and cash pages.
 // When Supabase is connected these become SQL views or RPCs; the shapes stay the same.
 
-import type { Currency, DB, Product, Sale, Shift } from "../types";
-import { addDays, harareDate, inRange } from "../format";
+import type { Currency, DB, PaymentDetails, Product, Sale, Shift } from "../types";
+import { addDays, harareDate, inRange, money } from "../format";
 
 export type Range = { from: string; to: string };
 
@@ -44,6 +44,18 @@ export function currentRate(db: DB): number {
 /** Methods a debt or supplier payment can be made with (not "on credit"). */
 export function settlementMethods(db: DB) {
   return db.paymentMethods.filter((m) => m.kind !== "credit");
+}
+
+/** Methods a supplier can be paid with. */
+export function supplierMethods(db: DB) {
+  return db.paymentMethods.filter((m) => m.kind === "cash" || m.kind === "mobile_money" || m.kind === "bank");
+}
+
+/** "Payment · EcoCash (ZiG) ZiG15.00 at 30 · MP261218.1000.A1" for a ledger payment. */
+export function paymentLabel(e: PaymentDetails & { ref: string }): string {
+  if (e.amountOriginalMinor === undefined) return `Payment · ${e.ref}`;
+  const asPaid = e.currency === "ZWG" ? ` ${money(e.amountOriginalMinor, "ZWG")} at ${e.rate}` : "";
+  return ["Payment", `${e.method ?? ""}${asPaid}`, e.reference].filter(Boolean).join(" · ");
 }
 
 export function stockValue(db: DB): number {

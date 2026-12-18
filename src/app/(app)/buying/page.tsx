@@ -1,10 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Badge, Button, Card, Checkbox, Empty, ErrorText, Field, Input, Modal, PageHeader, Segmented, Select, Table, Td, attempt } from "@/components/ui";
 import { PayModal } from "@/components/PayModal";
 import { useShop } from "@/lib/data/store";
-import { currentRate, owedToSuppliers, settlementMethods } from "@/lib/data/selectors";
+import { currentRate, owedToSuppliers, supplierMethods } from "@/lib/data/selectors";
 import { dateTime, money, parseMoney } from "@/lib/format";
 import type { Supplier } from "@/lib/types";
 
@@ -72,6 +73,9 @@ export default function BuyingPage() {
                       Record payment
                     </button>
                   )}
+                  <Link href={`/buying/suppliers/${s.id}`} className="font-semibold hover:underline">
+                    Statement
+                  </Link>
                   <button className="font-semibold hover:underline" onClick={() => setEditing(s)}>
                     Edit
                   </button>
@@ -108,10 +112,11 @@ export default function BuyingPage() {
         <PayModal
           title={`Pay ${paying.name}`}
           balanceMinor={paying.balanceMinor}
-          methods={settlementMethods(db).filter((m) => m.currency !== "ZWG")}
+          methods={supplierMethods(db)}
           rate={currentRate(db)}
+          withDate
           onClose={() => setPaying(null)}
-          onPay={(p) => paySupplier(paying.id, p.amountMinor)}
+          onPay={(p) => paySupplier(paying.id, p)}
         />
       )}
     </div>
@@ -123,6 +128,10 @@ function ReceiveModal({ preselect, onClose }: { preselect: string[]; onClose: ()
   const [supplierId, setSupplierId] = useState(db.suppliers[0]?.id ?? "");
   const [invoiceRef, setInvoiceRef] = useState("");
   const [paid, setPaid] = useState(false);
+  const methods = supplierMethods(db);
+  const [methodId, setMethodId] = useState(methods[0]?.id ?? "");
+  const [reference, setReference] = useState("");
+  const method = methods.find((m) => m.id === methodId);
   const [lines, setLines] = useState(() =>
     preselect.map((id) => {
       const p = db.products.find((x) => x.id === id)!;
@@ -136,7 +145,8 @@ function ReceiveModal({ preselect, onClose }: { preselect: string[]; onClose: ()
     void attempt(async () => {
       const items = lines.map((l) => ({ productId: l.productId, qty: Number(l.qty) || 0, unitCostMinor: parseMoney(l.cost) }));
       if (items.some((i) => !i.productId || i.qty <= 0 || Number.isNaN(i.unitCostMinor))) throw new Error("Each line needs a product, a quantity and a cost");
-      await receiveStock({ supplierId, invoiceRef, items, paid });
+      if (paid && method?.requiresReference && !reference.trim()) throw new Error(`Enter the ${method.name} reference`);
+      await receiveStock({ supplierId, invoiceRef, items, paid, ...(paid ? { payment: { methodId, reference: reference.trim() || null } } : {}) });
     }, setError).then((ok) => ok && onClose());
 
   return (
@@ -186,6 +196,24 @@ function ReceiveModal({ preselect, onClose }: { preselect: string[]; onClose: ()
           </Button>
         </div>
         <Checkbox label="Paid now" hint="Leave off if it goes on your account with the supplier." checked={paid} onChange={setPaid} />
+        {paid && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Paid by" hint={method?.currency === "ZWG" ? `ZiG at today's rate of ${currentRate(db)}` : undefined}>
+              <Select value={methodId} onChange={(e) => setMethodId(e.target.value)}>
+                {methods.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {method?.requiresReference && (
+              <Field label="Reference">
+                <Input value={reference} onChange={(e) => setReference(e.target.value)} />
+              </Field>
+            )}
+          </div>
+        )}
         <div className="flex items-center justify-between">
           <span className="text-lg font-bold">Total {money(Math.round(total))}</span>
           <div className="flex gap-2">

@@ -344,15 +344,21 @@ function useStoreValue() {
     async receiveStock(input: domain.ReceiveStockInput) {
       await rpc(
         "receive_stock",
-        { p: { supplier_id: input.supplierId, invoice_ref: input.invoiceRef, paid: input.paid, items: input.items.map((i) => ({ product_id: i.productId, qty: i.qty, unit_cost_minor: i.unitCostMinor })) } },
+        {
+          p: {
+            supplier_id: input.supplierId, invoice_ref: input.invoiceRef, paid: input.paid,
+            payment: input.payment ? { method_id: input.payment.methodId, reference: input.payment.reference } : null,
+            items: input.items.map((i) => ({ product_id: i.productId, qty: i.qty, unit_cost_minor: i.unitCostMinor })),
+          },
+        },
         ["products", "stock", "buying"],
       );
     },
     async saveSupplier(s: Omit<Supplier, "id" | "balanceMinor"> & { id?: string }) {
       await rpc("save_supplier", { p: { id: s.id ?? null, name: s.name, phone: s.phone } }, ["buying"]);
     },
-    async paySupplier(id: string, amountMinor: number) {
-      await rpc("pay_supplier", { p_id: id, p_amount: amountMinor }, ["buying"]);
+    async paySupplier(id: string, p: PaymentEntry) {
+      await rpc("pay_supplier", { p: { supplier_id: id, method_id: p.methodId, amount_minor: p.amountMinor, reference: p.reference, date: p.date } }, ["buying"]);
     },
 
     // ---------- Customers ----------

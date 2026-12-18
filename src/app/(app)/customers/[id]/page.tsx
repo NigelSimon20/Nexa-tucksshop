@@ -5,16 +5,8 @@ import { use, useState } from "react";
 import { PayModal } from "@/components/PayModal";
 import { Button, Card, Empty, PageHeader, StatCard, Table, Td } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
-import { currentRate, settlementMethods } from "@/lib/data/selectors";
+import { currentRate, paymentLabel, settlementMethods } from "@/lib/data/selectors";
 import { dateTime, money } from "@/lib/format";
-import type { CustomerLedgerEntry } from "@/lib/types";
-
-/** "Payment · EcoCash (ZiG) ZiG15.00 at 30 · MP261218.1000.A1" */
-function paymentDetails(r: CustomerLedgerEntry): string {
-  if (r.amountOriginalMinor === undefined) return `Payment · ${r.ref}`;
-  const asPaid = r.currency === "ZWG" ? ` ${money(r.amountOriginalMinor, "ZWG")} at ${r.rate}` : "";
-  return ["Payment", `${r.method ?? ""}${asPaid}`, r.reference].filter(Boolean).join(" · ");
-}
 
 export default function CustomerStatementPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -73,7 +65,7 @@ export default function CustomerStatementPage({ params }: { params: Promise<{ id
                         {r.ref} · {sale.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}
                       </Link>
                     ) : (
-                      paymentDetails(r)
+                      paymentLabel(r)
                     )}
                   </Td>
                   <Td className="text-right tabular">{r.amountMinor > 0 ? money(r.amountMinor) : ""}</Td>

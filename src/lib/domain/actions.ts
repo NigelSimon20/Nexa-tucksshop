@@ -118,4 +118,6 @@ export interface ReceiveStockInput {
   invoiceRef: string;
   items: { productId: string; qty: number; unitCostMinor: number }[];
   paid: boolean;
+  /** How it was paid, when `paid` (paid on delivery). */
+  payment?: { methodId: string; reference: string | null };
 }

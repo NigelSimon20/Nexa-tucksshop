@@ -276,6 +276,7 @@ export function createSeed(now = new Date()): DB {
     customers,
     customerLedger: ledger,
     suppliers,
+    supplierLedger: [], // opening balances are written by backfill_shop() on import
     receipts,
     paymentMethods: PAYMENT_METHODS,
     sales,

@@ -37,6 +37,7 @@ export function makeDb(over: Partial<DB> = {}): DB {
     customers: [],
     customerLedger: [],
     suppliers: [{ id: "sup-1", name: "Gift's Wholesale", phone: "", balanceMinor: 0 }],
+    supplierLedger: [],
     receipts: [],
     paymentMethods: Object.values(METHODS),
     sales: [],

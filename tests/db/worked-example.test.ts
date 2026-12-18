@@ -25,7 +25,7 @@ beforeAll(async () => {
 
   await call(s.owner, "complete_sale", { p: saleInput([[mealie, 39], [mealieOld, 1]], [{ method_id: s.method["cash-usd"]!, amount_minor: 26800 }]) });
   await call(s.owner, "adjust_stock", { p: { product_id: oil, qty: -1, reason: "damaged", note: "Leaking" } });
-  await call(s.owner, "receive_stock", { p: { supplier_id: s.supplierId, invoice_ref: "INV-77", paid: true, items: [{ product_id: oil, qty: 8, unit_cost_minor: 260 }] } });
+  await call(s.owner, "receive_stock", { p: { supplier_id: s.supplierId, invoice_ref: "INV-77", paid: true, payment: { method_id: s.method["cash-usd"] }, items: [{ product_id: oil, qty: 8, unit_cost_minor: 260 }] } });
   await call(s.owner, "record_stock_take", { p_lines: [{ product_id: salt, counted: 6 }] });
   const exp = { date: s.today, description: "", reference: null };
   await call(s.owner, "record_expense", { p: { ...exp, category: "Rent", currency: "USD", amount_minor: 2000, method: "Cash (USD)" } });

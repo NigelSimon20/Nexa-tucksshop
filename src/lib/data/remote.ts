@@ -97,15 +97,20 @@ async function loadSales(sb: SupabaseClient): Promise<Pick<DB, "sales">> {
   };
 }
 
+/** Payment fields of a ledger row, when it is a payment. */
+function paymentDetails(l: Row) {
+  return l.amount_original_minor !== null && l.amount_original_minor !== undefined
+    ? { currency: toCurrency(l.currency), amountOriginalMinor: n(l.amount_original_minor), rate: n(l.rate), method: s(l.method), ...(l.reference ? { reference: s(l.reference) } : {}) }
+    : {};
+}
+
 async function loadCustomers(sb: SupabaseClient): Promise<Pick<DB, "customers" | "customerLedger">> {
   const [cs, ledger] = await Promise.all([all(sb, "customers"), all(sb, "customer_ledger", "at")]);
   return {
     customers: cs.map((c) => ({ id: s(c.id), name: s(c.name), phone: s(c.phone), creditLimitMinor: n(c.credit_limit_minor), balanceMinor: n(c.balance_minor), lastPaymentAt: c.last_payment_at ? s(c.last_payment_at) : null })),
     customerLedger: ledger.map((l) => ({
       id: s(l.id), customerId: s(l.customer_id), at: s(l.at), kind: s(l.kind) as "sale" | "payment", ref: s(l.ref), amountMinor: n(l.amount_minor),
-      ...(l.amount_original_minor !== null && l.amount_original_minor !== undefined
-        ? { currency: toCurrency(l.currency), amountOriginalMinor: n(l.amount_original_minor), rate: n(l.rate), method: s(l.method), ...(l.reference ? { reference: s(l.reference) } : {}) }
-        : {}),
+      ...paymentDetails(l),
     })),
   };
 }
@@ -125,11 +130,16 @@ async function loadStock(sb: SupabaseClient): Promise<Pick<DB, "movements" | "ad
   };
 }
 
-async function loadBuying(sb: SupabaseClient): Promise<Pick<DB, "suppliers" | "receipts">> {
-  const [sup, grn, lines] = await Promise.all([all(sb, "suppliers"), all(sb, "goods_received", "at", false), all(sb, "goods_received_lines")]);
+async function loadBuying(sb: SupabaseClient): Promise<Pick<DB, "suppliers" | "supplierLedger" | "receipts">> {
+  const [sup, ledger, grn, lines] = await Promise.all([all(sb, "suppliers"), all(sb, "supplier_ledger", "at"), all(sb, "goods_received", "at", false), all(sb, "goods_received_lines")]);
   const linesBy = groupBy(lines, (l) => s(l.goods_received_id));
   return {
     suppliers: sup.map((x) => ({ id: s(x.id), name: s(x.name), phone: s(x.phone), balanceMinor: n(x.balance_minor) })),
+    supplierLedger: ledger.map((l) => ({
+      id: s(l.id), supplierId: s(l.supplier_id), at: s(l.at), kind: s(l.kind) as DB["supplierLedger"][number]["kind"], ref: s(l.ref), amountMinor: n(l.amount_minor),
+      ...(l.goods_received_id ? { goodsReceivedId: s(l.goods_received_id) } : {}),
+      ...paymentDetails(l),
+    })),
     receipts: grn.map((g) => ({
       id: s(g.id), number: s(g.number), at: s(g.at), supplierId: s(g.supplier_id), invoiceRef: s(g.invoice_ref), totalMinor: n(g.total_minor), paid: Boolean(g.paid),
       items: (linesBy.get(s(g.id)) ?? []).map((l) => ({ productId: s(l.product_id), qty: n(l.qty), unitCostMinor: n(l.unit_cost_minor) })),
@@ -197,7 +207,7 @@ const LOADERS: Record<Exclude<Topic, "cash">, (sb: SupabaseClient, shopId: strin
 };
 
 export const EMPTY_DB: Omit<DB, "shop" | "settings"> = {
-  version: 0, users: [], products: [], categories: [], customers: [], customerLedger: [], suppliers: [], receipts: [],
+  version: 0, users: [], products: [], categories: [], customers: [], customerLedger: [], suppliers: [], supplierLedger: [], receipts: [],
   paymentMethods: [], sales: [], expenses: [], expenseCategories: [], shifts: [], movements: [], adjustments: [],
   stockTakes: [], rates: [], notifications: [], subscriptionPayments: [], held: [], platformShops: [], counters: {},
 };

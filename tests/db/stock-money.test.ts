@@ -24,13 +24,13 @@ describe("weighted-average cost on goods received", () => {
 
   it("keeps average cost to hundredths of a cent: 3 at 1.00 + 7 at 1.33 = 1.231", async () => {
     const p = await addProduct(s, "P", 200, 100, 3);
-    await call(s.owner, "receive_stock", { p: { supplier_id: s.supplierId, invoice_ref: "", paid: true, items: [{ product_id: p, qty: 7, unit_cost_minor: 133 }] } });
+    await call(s.owner, "receive_stock", { p: { supplier_id: s.supplierId, invoice_ref: "", paid: true, payment: { method_id: s.method["cash-usd"] }, items: [{ product_id: p, qty: 7, unit_cost_minor: 133 }] } });
     expect((await product(s, p)).avg_cost_minor).toBe(123.1);
   });
 
   it("ignores negative stock when blending", async () => {
     const p = await addProduct(s, "Neg", 300, 100, -2);
-    await call(s.owner, "receive_stock", { p: { supplier_id: s.supplierId, invoice_ref: "", paid: true, items: [{ product_id: p, qty: 5, unit_cost_minor: 200 }] } });
+    await call(s.owner, "receive_stock", { p: { supplier_id: s.supplierId, invoice_ref: "", paid: true, payment: { method_id: s.method["cash-usd"] }, items: [{ product_id: p, qty: 5, unit_cost_minor: 200 }] } });
     expect(await product(s, p)).toMatchObject({ avg_cost_minor: 200, stock: 3 });
   });
 });
@@ -55,7 +55,7 @@ describe("adjustments and stock takes", () => {
 
   it("today (BUG-07): opening stock has no movement, so the ledger does not add up to stock", async () => {
     const p = await addProduct(s, "Ledger", 300, 150, 2);
-    await call(s.owner, "receive_stock", { p: { supplier_id: s.supplierId, invoice_ref: "", paid: true, items: [{ product_id: p, qty: 8, unit_cost_minor: 260 }] } });
+    await call(s.owner, "receive_stock", { p: { supplier_id: s.supplierId, invoice_ref: "", paid: true, payment: { method_id: s.method["cash-usd"] }, items: [{ product_id: p, qty: 8, unit_cost_minor: 260 }] } });
     const { data: mv } = await s.admin.from("stock_movements").select("qty").eq("product_id", p);
     expect((await product(s, p)).stock).toBe(10);
     expect(mv!.reduce((t, m) => t + m.qty, 0)).toBe(8);
@@ -104,13 +104,68 @@ describe("customers, suppliers, expenses, rate", () => {
     });
   });
 
-  it("today (BUG-05): paying a supplier only reduces the balance (no ledger, no cash movement)", async () => {
-    const { data: sup } = await s.admin.from("suppliers").insert({ shop_id: s.shopId, name: "Bakers", balance_minor: 10860 }).select("id").single();
-    await call(s.owner, "pay_supplier", { p_id: sup!.id, p_amount: 5000 });
-    const { data } = await s.admin.from("suppliers").select("balance_minor").eq("id", sup!.id).single();
-    expect(data!.balance_minor).toBe(5860);
-    const { count: ledger } = await s.admin.from("supplier_ledger").select("id", { count: "exact", head: true }).eq("supplier_id", sup!.id);
-    expect(ledger).toBe(0);
+  describe("BUG-05: supplier payments", () => {
+    let shop: TestShop;
+    beforeAll(async () => {
+      shop = await makeShop();
+      await call(shop.owner, "set_rate", { p_rate: 30 });
+    });
+    const supplier = async (balance: number) => {
+      const { data } = await shop.admin.from("suppliers").insert({ shop_id: shop.shopId, name: "Bakers", balance_minor: balance }).select("id").single();
+      return data!.id as string;
+    };
+    const pay = (id: string, method: string, amount: number, extra: Record<string, unknown> = {}) =>
+      call(shop.owner, "pay_supplier", { p: { supplier_id: id, method_id: shop.method[method], amount_minor: amount, date: shop.today, ...extra } });
+    const ledger = async (id: string) => (await shop.admin.from("supplier_ledger").select("*").eq("supplier_id", id).order("at")).data!;
+    const cash = async (kind: string) => (await shop.admin.from("cash_movements").select("currency, amount_minor").eq("shop_id", shop.shopId).eq("kind", kind)).data!;
+
+    it("a cash payment reduces what is owed, writes the ledger with method and date, and takes the cash from the drawer", async () => {
+      const id = await supplier(10860);
+      await pay(id, "cash-usd", 5000);
+      const { data } = await shop.admin.from("suppliers").select("balance_minor").eq("id", id).single();
+      expect(data!.balance_minor).toBe(5860);
+      expect(await ledger(id)).toMatchObject([{ kind: "payment", amount_minor: -5000, currency: "USD", amount_original_minor: 5000, method: "Cash (USD)" }]);
+      expect(await cash("supplier_payment")).toContainEqual({ currency: "USD", amount_minor: -5000 });
+    });
+
+    it("ZiG 300 cash at rate 30 takes US$10.00 off, and ZiG 300 out of the drawer", async () => {
+      const id = await supplier(5000);
+      await pay(id, "cash-zwg", 30000);
+      const { data } = await shop.admin.from("suppliers").select("balance_minor").eq("id", id).single();
+      expect(data!.balance_minor).toBe(4000);
+      expect(await cash("supplier_payment")).toContainEqual({ currency: "ZWG", amount_minor: -30000 });
+    });
+
+    it("needs a reference for EcoCash and bank, refuses card, more than is owed and a future date", async () => {
+      const id = await supplier(5000);
+      await expect(pay(id, "eco-usd", 1000)).rejects.toThrow("Enter the EcoCash (USD) reference");
+      await expect(pay(id, "card", 1000)).rejects.toThrow("Pay a supplier by cash, EcoCash or bank transfer");
+      await expect(pay(id, "cash-usd", 5001)).rejects.toThrow("more than you owe");
+      await expect(pay(id, "cash-usd", 1000, { date: addDays(shop.today, 1) })).rejects.toThrow("cannot be in the future");
+      await pay(id, "bank", 1000, { reference: "CBZ-1" });
+      expect(await ledger(id)).toMatchObject([{ kind: "payment", method: "Bank transfer", reference: "CBZ-1" }]);
+    });
+
+    it("goods received on account add a purchase; paid on delivery adds the purchase and the payment", async () => {
+      const id = await supplier(0);
+      const p = await addProduct(shop, "Flour", 300, 100, 0);
+      const items = [{ product_id: p, qty: 10, unit_cost_minor: 150 }];
+      await call(shop.owner, "receive_stock", { p: { supplier_id: id, invoice_ref: "A1", paid: false, items } });
+      await call(shop.owner, "receive_stock", { p: { supplier_id: id, invoice_ref: "A2", paid: true, payment: { method_id: shop.method["cash-usd"] }, items } });
+      expect((await ledger(id)).map((l) => [l.kind, l.amount_minor])).toEqual([["purchase", 1500], ["purchase", 1500], ["payment", -1500]]);
+      const { data } = await shop.admin.from("suppliers").select("balance_minor").eq("id", id).single();
+      expect(data!.balance_minor).toBe(1500);
+      await expect(call(shop.owner, "receive_stock", { p: { supplier_id: id, paid: true, items } })).rejects.toThrow("Choose how it was paid");
+    });
+
+    it("marks the supplier's receipts paid when the balance reaches zero", async () => {
+      const id = await supplier(0);
+      const p = await addProduct(shop, "Rice", 300, 100, 0);
+      await call(shop.owner, "receive_stock", { p: { supplier_id: id, paid: false, items: [{ product_id: p, qty: 2, unit_cost_minor: 500 }] } });
+      await pay(id, "cash-usd", 1000);
+      const { data } = await shop.admin.from("goods_received").select("paid").eq("supplier_id", id);
+      expect(data).toEqual([{ paid: true }]);
+    });
   });
 
   describe("BUG-01: ZiG expenses keep their USD value", () => {

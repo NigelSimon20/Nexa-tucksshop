@@ -50,19 +50,32 @@ export interface Customer {
   lastPaymentAt: string | null;
 }
 
-export interface CustomerLedgerEntry {
+/** How a payment on an account was made, as paid. Present on payment entries only. */
+export interface PaymentDetails {
+  currency?: Currency;
+  amountOriginalMinor?: number;
+  rate?: number;
+  method?: string;
+  reference?: string;
+}
+
+export interface CustomerLedgerEntry extends PaymentDetails {
   id: string;
   customerId: string;
   at: string;
   kind: "sale" | "payment";
   ref: string;
   amountMinor: number; // USD: + increases what they owe, - reduces it
-  /** Payments only: how it was paid, as paid. */
-  currency?: Currency;
-  amountOriginalMinor?: number;
-  rate?: number;
-  method?: string;
-  reference?: string;
+}
+
+export interface SupplierLedgerEntry extends PaymentDetails {
+  id: string;
+  supplierId: string;
+  at: string;
+  kind: "opening" | "purchase" | "payment" | "return";
+  ref: string;
+  amountMinor: number; // USD: + increases what you owe, - reduces it
+  goodsReceivedId?: string;
 }
 
 export interface Supplier {
@@ -273,6 +286,7 @@ export interface DB {
   customers: Customer[];
   customerLedger: CustomerLedgerEntry[];
   suppliers: Supplier[];
+  supplierLedger: SupplierLedgerEntry[];
   receipts: GoodsReceipt[];
   paymentMethods: PaymentMethod[];
   sales: Sale[];
