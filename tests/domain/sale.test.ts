@@ -1,10 +1,10 @@
-// Characterisation tests: they pin what the till does today, so later phases change behaviour
-// only on purpose. Tests labelled "today (BUG-NN)" describe a known bug and flip when it is fixed.
+// The offline copy of the till's sale (src/lib/domain/actions.ts). It must agree with the database
+// function complete_sale (tests/db/sale.test.ts) on totals, change, credit and refusals.
+// Tests labelled "today (BUG-NN)" describe a known bug and flip when it is fixed.
 
 import { describe, expect, it } from "vitest";
-import { completeSale, voidSale } from "@/lib/domain/actions";
-import { summary } from "@/lib/data/selectors";
-import { CASHIER, makeCtx, makeDb, pay, product, RANGE } from "../fixtures";
+import { completeSale } from "@/lib/domain/actions";
+import { CASHIER, makeCtx, makeDb, pay, product } from "../fixtures";
 
 const bread = () => product("bread", 110, 80, 40);
 const sugar = () => product("sugar", 250, 190, 20);
@@ -110,33 +110,5 @@ describe("credit", () => {
     expect(() =>
       completeSale(d, makeCtx(), sale({ lines: [{ productId: "big", qty: 1 }], payments: [pay("cashUsd", 500)], customerId: "c-1", allowCredit: true })),
     ).toThrow("credit limit would be exceeded");
-  });
-});
-
-describe("void", () => {
-  it("puts stock back, reverses credit and drops the sale from totals", () => {
-    const d = makeDb({ products: [big()], customers: [customer()] });
-    const s = completeSale(d, makeCtx(), sale({ lines: [{ productId: "big", qty: 1 }], payments: [pay("cashUsd", 500)], customerId: "c-1", allowCredit: true }));
-    voidSale(d, makeCtx(), s.id, "Wrong item");
-    expect(d.sales[0]).toMatchObject({ status: "voided", voidReason: "Wrong item" });
-    expect(d.products[0]!.stock).toBe(5);
-    expect(d.customers[0]!.balanceMinor).toBe(0);
-    expect(d.customerLedger.at(-1)).toMatchObject({ kind: "payment", ref: `Void ${s.number}`, amountMinor: -780 });
-    expect(summary(d, RANGE).revenue).toBe(0);
-  });
-
-  it("today (BUG-26): stores no voided-by or voided-at", () => {
-    const d = makeDb({ products: [bread()] });
-    const s = completeSale(d, makeCtx(), sale());
-    voidSale(d, makeCtx(), s.id, "Test");
-    expect(d.sales[0]).not.toHaveProperty("voidedBy");
-    expect(d.sales[0]).not.toHaveProperty("voidedAt");
-  });
-
-  it("refuses to void twice", () => {
-    const d = makeDb({ products: [bread()] });
-    const s = completeSale(d, makeCtx(), sale());
-    voidSale(d, makeCtx(), s.id, "Test");
-    expect(() => voidSale(d, makeCtx(), s.id, "Again")).toThrow("Sale not found");
   });
 });

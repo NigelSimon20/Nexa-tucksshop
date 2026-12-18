@@ -1,11 +1,9 @@
-// Money-moving actions as plain functions over a draft copy of the database.
-// No React and no storage, so they run under Vitest. The store calls them inside commit(), which
-// keeps the draft only if the function does not throw.
-//
-// Phase 0 moved these out of store.tsx without changing what they compute. Their tests in
-// tests/domain describe today's behaviour, including the bugs the QA audit found.
+// The till's sale as a plain function over a copy of the shop's data. The database function
+// complete_sale is what records a sale; this copy only runs when the till is offline, to show the
+// provisional sale and receipt until the outbox uploads it. Every other write is a database
+// function (supabase/migrations), tested in tests/db.
 
-import type { Currency, DB, Expense, Sale, SalePayment, StockAdjustment, User } from "../types";
+import type { Currency, DB, Sale, SalePayment, User } from "../types";
 import { convert } from "../format";
 
 export class UserError extends Error {}
@@ -115,106 +113,9 @@ export function completeSale(d: DB, ctx: Ctx, input: CompleteSaleInput): Sale {
   return sale;
 }
 
-export function voidSale(d: DB, ctx: Ctx, id: string, reason: string): void {
-  const s = d.sales.find((x) => x.id === id);
-  if (!s || s.status === "voided") throw new UserError("Sale not found");
-  s.status = "voided";
-  s.voidReason = reason;
-  for (const it of s.items) {
-    const p = d.products.find((x) => x.id === it.productId);
-    if (p) p.stock += it.qty;
-    d.movements.push({ id: ctx.uid(), productId: it.productId, at: ctx.now(), type: "void", qty: it.qty, ref: s.number, userId: ctx.me?.id ?? "" });
-  }
-  if (s.creditMinor && s.customerId) {
-    d.customers.find((c) => c.id === s.customerId)!.balanceMinor -= s.creditMinor;
-    d.customerLedger.push({ id: ctx.uid(), customerId: s.customerId, at: ctx.now(), kind: "payment", ref: `Void ${s.number}`, amountMinor: -s.creditMinor });
-  }
-}
-
-// ---------- Stock ----------
-
-export function adjustStock(d: DB, ctx: Ctx, a: Omit<StockAdjustment, "id" | "number" | "at" | "userId">): void {
-  const p = d.products.find((x) => x.id === a.productId);
-  if (!p) throw new UserError("Choose a product");
-  if (!a.qty) throw new UserError("Quantity cannot be zero");
-  if (p.stock + a.qty < 0) throw new UserError(`Only ${p.stock} in stock`);
-  d.counters.adjustment = (d.counters.adjustment ?? 0) + 1;
-  const number = `MAIN-ADJ-${pad(d.counters.adjustment)}`;
-  p.stock += a.qty;
-  d.adjustments.unshift({ ...a, id: ctx.uid(), number, at: ctx.now(), userId: ctx.me?.id ?? "" });
-  d.movements.push({ id: ctx.uid(), productId: p.id, at: ctx.now(), type: "adjustment", qty: a.qty, ref: number, userId: ctx.me?.id ?? "" });
-}
-
-export function recordStockTake(d: DB, ctx: Ctx, lines: { productId: string; counted: number }[]): void {
-  d.counters.stockTake = (d.counters.stockTake ?? 0) + 1;
-  const number = `MAIN-ST-${pad(d.counters.stockTake)}`;
-  const at = ctx.now();
-  const out = lines.map((l) => {
-    const p = d.products.find((x) => x.id === l.productId)!;
-    const expected = p.stock;
-    if (l.counted !== expected) {
-      d.movements.push({ id: ctx.uid(), productId: p.id, at, type: "count", qty: l.counted - expected, ref: number, userId: ctx.me?.id ?? "" });
-      p.stock = l.counted;
-    }
-    return { productId: p.id, expected, counted: l.counted };
-  });
-  d.stockTakes.unshift({ id: ctx.uid(), number, at, userId: ctx.me?.id ?? "", lines: out });
-}
-
-// ---------- Buying ----------
-
 export interface ReceiveStockInput {
   supplierId: string;
   invoiceRef: string;
   items: { productId: string; qty: number; unitCostMinor: number }[];
   paid: boolean;
-}
-
-export function receiveStock(d: DB, ctx: Ctx, input: ReceiveStockInput): void {
-  if (!input.items.length) throw new UserError("Add at least one item");
-  d.counters.grn = (d.counters.grn ?? 0) + 1;
-  const number = `MAIN-GRN-${pad(d.counters.grn)}`;
-  const at = ctx.now();
-  const total = input.items.reduce((s, i) => s + Math.round(i.qty * i.unitCostMinor), 0);
-  for (const it of input.items) {
-    const p = d.products.find((x) => x.id === it.productId)!;
-    // Weighted-average cost: (old qty × old cost + new qty × new cost) / total qty
-    const oldQty = Math.max(0, p.stock);
-    p.avgCostMinor = oldQty + it.qty > 0 ? (oldQty * p.avgCostMinor + it.qty * it.unitCostMinor) / (oldQty + it.qty) : it.unitCostMinor;
-    p.avgCostMinor = Math.round(p.avgCostMinor * 100) / 100;
-    p.stock += it.qty;
-    d.movements.push({ id: ctx.uid(), productId: p.id, at, type: "receipt", qty: it.qty, ref: number, userId: ctx.me?.id ?? "" });
-  }
-  d.receipts.unshift({ id: ctx.uid(), number, at, supplierId: input.supplierId, invoiceRef: input.invoiceRef, items: input.items, totalMinor: total, paid: input.paid });
-  if (!input.paid) d.suppliers.find((s) => s.id === input.supplierId)!.balanceMinor += total;
-}
-
-export function paySupplier(d: DB, id: string, amountMinor: number): void {
-  const s = d.suppliers.find((x) => x.id === id)!;
-  if (amountMinor <= 0 || amountMinor > s.balanceMinor) throw new UserError("Amount must be more than zero and not more than you owe");
-  s.balanceMinor -= amountMinor;
-  if (s.balanceMinor === 0) d.receipts.filter((r) => r.supplierId === id).forEach((r) => (r.paid = true));
-}
-
-// ---------- Customers ----------
-
-export function receiveCustomerPayment(d: DB, ctx: Ctx, id: string, amountMinor: number, method: string): void {
-  const c = d.customers.find((x) => x.id === id)!;
-  if (amountMinor <= 0 || amountMinor > c.balanceMinor) throw new UserError("Amount must be more than zero and not more than they owe");
-  c.balanceMinor -= amountMinor;
-  c.lastPaymentAt = ctx.now();
-  d.customerLedger.push({ id: ctx.uid(), customerId: id, at: c.lastPaymentAt, kind: "payment", ref: method, amountMinor: -amountMinor });
-}
-
-// ---------- Money ----------
-
-export function recordExpense(d: DB, ctx: Ctx, e: Omit<Expense, "id" | "number" | "status">): void {
-  if (e.amountMinor <= 0) throw new UserError("Amount must be more than zero");
-  d.counters.expense = (d.counters.expense ?? 0) + 1;
-  d.expenses.unshift({ ...e, id: ctx.uid(), number: `MAIN-EX-${pad(d.counters.expense)}`, status: "recorded" });
-}
-
-export function setRate(d: DB, ctx: Ctx, rate: number): void {
-  if (!(rate > 0)) throw new UserError("Enter a rate above zero");
-  d.rates.unshift({ id: ctx.uid(), at: ctx.now(), rate, setBy: ctx.me?.fullName ?? "" });
 }
