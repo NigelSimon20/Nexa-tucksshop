@@ -92,15 +92,10 @@ export function byMethod(sales: Sale[]) {
   return [...rows.values()].sort((a, b) => a.label.localeCompare(b.label));
 }
 
-/** Cash recorded in, minus change and cash-out expenses, per currency (all time). */
-export function cashOnHand(db: DB): Record<Currency, number> {
+/** Cash on hand per currency: the sum of every cash movement up to now. */
+export function cashOnHand(db: DB, at: string = new Date().toISOString()): Record<Currency, number> {
   const out: Record<Currency, number> = { USD: 0, ZWG: 0 };
-  for (const s of db.sales) {
-    if (s.status !== "completed") continue;
-    for (const p of s.payments) if (p.kind === "cash") out[p.currency] += p.amountMinor;
-    out[s.changeCurrency] -= s.changeMinor;
-  }
-  for (const e of db.expenses) if (e.status === "recorded" && e.method.startsWith("Cash")) out[e.currency] -= e.amountMinor;
+  for (const m of db.cashMovements) if (m.at <= at) out[m.currency] += m.amountMinor;
   return out;
 }
 
@@ -138,15 +133,10 @@ export function slowMovers(db: DB) {
     .sort((a, b) => a.sold / Math.max(1, a.product.stock) - b.sold / Math.max(1, b.product.stock) || b.tiedUp - a.tiedUp);
 }
 
-/** Cash the drawer should hold for a shift, per currency. */
+/** Cash the drawer should hold for a shift, per currency: the float plus the shift's cash movements. */
 export function expectedDrawer(db: DB, shift: Shift): Record<Currency, number> {
   const out: Record<Currency, number> = { ...shift.float };
-  const end = shift.closedAt ?? new Date().toISOString();
-  for (const s of db.sales) {
-    if (s.status !== "completed" || s.cashierId !== shift.cashierId || s.at < shift.openedAt || s.at > end) continue;
-    for (const p of s.payments) if (p.kind === "cash") out[p.currency] += p.amountMinor;
-    out[s.changeCurrency] -= s.changeMinor;
-  }
+  for (const m of db.cashMovements) if (m.shiftId === shift.id) out[m.currency] += m.amountMinor;
   return out;
 }
 

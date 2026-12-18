@@ -4,7 +4,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { addDays } from "@/lib/format";
 import { profitAndLoss } from "@/lib/domain/profit";
-import { addCustomer, addProduct, call, loadDb, makeShop, product, type TestShop } from "./helpers";
+import { cashOnHand, expectedDrawer } from "@/lib/data/selectors";
+import { EMPTY_DB, loadTopics } from "@/lib/data/remote";
+import type { DB } from "@/lib/types";
+import { addCustomer, addProduct, call, loadDb, makeShop, product, saleInput, type TestShop } from "./helpers";
 
 let s: TestShop;
 beforeAll(async () => {
@@ -165,6 +168,40 @@ describe("customers, suppliers, expenses, rate", () => {
       await pay(id, "cash-usd", 1000);
       const { data } = await shop.admin.from("goods_received").select("paid").eq("supplier_id", id);
       expect(data).toEqual([{ paid: true }]);
+    });
+  });
+
+  describe("BUG-06: cash on hand is the sum of cash movements", () => {
+    it("adds cash sales less change and cash debt collections, takes off cash expenses, per currency", async () => {
+      const shop = await makeShop();
+      const bread = await addProduct(shop, "Bread", 110, 80, 10);
+      await call(shop.cashier, "complete_sale", { p: saleInput([[bread, 1]], [{ method_id: shop.method["cash-usd"]!, amount_minor: 500 }]) });
+      const c = await addCustomer(shop, 2000);
+      await call(shop.cashier, "receive_customer_payment", { p: { customer_id: c, method_id: shop.method["cash-usd"], amount_minor: 1000 } });
+      await call(shop.cashier, "receive_customer_payment", { p: { customer_id: c, method_id: shop.method["cash-zwg"], amount_minor: 5350 } });
+      await call(shop.owner, "record_expense", { p: { date: shop.today, category: "Transport", description: "Kombi", currency: "USD", amount_minor: 300, method: "Cash (USD)" } });
+      await call(shop.owner, "record_expense", { p: { date: shop.today, category: "Electricity", description: "ZESA", currency: "USD", amount_minor: 999, method: "EcoCash (USD)", reference: "MP9" } });
+      // 110 (sale) + 1000 (debt) − 300 (cash expense); EcoCash expense does not touch the drawer
+      expect(cashOnHand(await loadDb(shop))).toEqual({ USD: 810, ZWG: 5350 });
+    });
+
+    it("cancelling a cash expense puts the cash back", async () => {
+      const shop = await makeShop();
+      await call(shop.owner, "record_expense", { p: { date: shop.today, category: "Rent", description: "Rent", currency: "USD", amount_minor: 2000, method: "Cash (USD)" } });
+      expect(cashOnHand(await loadDb(shop)).USD).toBe(-2000);
+      const { data: e } = await shop.admin.from("expenses").select("id").eq("shop_id", shop.shopId).single();
+      await call(shop.owner, "void_expense", { p_id: e!.id, p_reason: "Entered twice" });
+      expect(cashOnHand(await loadDb(shop)).USD).toBe(0);
+    });
+
+    it("a cashier's expected drawer includes the debt they collected on their shift", async () => {
+      const shop = await makeShop();
+      await call(shop.cashier, "open_shift", { p_float_usd: 1000, p_float_zwg: 0 });
+      const c = await addCustomer(shop, 2000);
+      await call(shop.cashier, "receive_customer_payment", { p: { customer_id: c, method_id: shop.method["cash-usd"], amount_minor: 1500 } });
+      const db = { ...EMPTY_DB, ...(await loadTopics(shop.cashier, shop.shopId)) } as DB;
+      const shift = db.shifts.find((x) => x.status === "open")!;
+      expect(expectedDrawer(db, shift)).toEqual({ USD: 2500, ZWG: 0 });
     });
   });
 

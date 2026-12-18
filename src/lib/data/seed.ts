@@ -287,6 +287,7 @@ export function createSeed(now = new Date()): DB {
       { id: "sh-2", number: "MAIN-SH-000002", cashierId: "u-tatenda", openedAt: harareToIso(today, 7, 35), closedAt: null, float: { USD: 1000, ZWG: 20000 }, counted: null, expected: null, status: "open" },
     ],
     movements,
+    cashMovements: [], // written by backfill_shop() on import, from the sales and expenses
     adjustments: [],
     stockTakes: [],
     rates: [

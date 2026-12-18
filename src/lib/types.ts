@@ -188,6 +188,17 @@ export interface Shift {
   status: "open" | "closed";
 }
 
+/** Money into (+) or out of (−) the cash drawer. Cash on hand is the sum of these per currency. */
+export interface CashMovement {
+  id: string;
+  at: string;
+  shiftId: string | null;
+  currency: Currency;
+  amountMinor: number;
+  kind: "sale" | "change" | "void" | "debt_payment" | "expense" | "supplier_payment" | "float" | "drop" | "petty_cash" | "over_short";
+  ref: string;
+}
+
 export interface StockMovement {
   id: string;
   productId: string;
@@ -294,6 +305,7 @@ export interface DB {
   expenseCategories: string[];
   shifts: Shift[];
   movements: StockMovement[];
+  cashMovements: CashMovement[];
   adjustments: StockAdjustment[];
   stockTakes: StockTake[];
   rates: ExchangeRate[];

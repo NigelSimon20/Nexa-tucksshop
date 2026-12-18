@@ -206,7 +206,7 @@ async function flushOutbox() {
   } finally {
     flushing = false;
     await refreshOutbox();
-    void reload(["sales", "products", "customers", "notifications"]);
+    void reload(["sales", "products", "customers", "notifications", "cash"]);
   }
 }
 
@@ -284,7 +284,7 @@ function useStoreValue() {
       try {
         const { data, error } = await getSupabase().rpc("complete_sale", { p: payload });
         if (error) throw error;
-        void reload(["sales", "products", "customers", "notifications"]);
+        void reload(["sales", "products", "customers", "notifications", "cash"]);
         return saleFromJson(data as Record<string, unknown>);
       } catch (e) {
         if (!isNetworkError(e)) throw toUserError(e);
@@ -308,7 +308,7 @@ function useStoreValue() {
       await refreshOutbox();
     },
     async voidSale(id: string, reason: string) {
-      await rpc("void_sale", { p_id: id, p_reason: reason }, ["sales", "products", "customers"]);
+      await rpc("void_sale", { p_id: id, p_reason: reason }, ["sales", "products", "customers", "cash"]);
     },
     async holdCart(lines: CartLine[], label: string) {
       await rpc("hold_cart", { p_lines: lines, p_label: label }, ["held"]);
@@ -351,14 +351,14 @@ function useStoreValue() {
             items: input.items.map((i) => ({ product_id: i.productId, qty: i.qty, unit_cost_minor: i.unitCostMinor })),
           },
         },
-        ["products", "stock", "buying"],
+        ["products", "stock", "buying", "cash"],
       );
     },
     async saveSupplier(s: Omit<Supplier, "id" | "balanceMinor"> & { id?: string }) {
       await rpc("save_supplier", { p: { id: s.id ?? null, name: s.name, phone: s.phone } }, ["buying"]);
     },
     async paySupplier(id: string, p: PaymentEntry) {
-      await rpc("pay_supplier", { p: { supplier_id: id, method_id: p.methodId, amount_minor: p.amountMinor, reference: p.reference, date: p.date } }, ["buying"]);
+      await rpc("pay_supplier", { p: { supplier_id: id, method_id: p.methodId, amount_minor: p.amountMinor, reference: p.reference, date: p.date } }, ["buying", "cash"]);
     },
 
     // ---------- Customers ----------
@@ -369,7 +369,7 @@ function useStoreValue() {
       await rpc(
         "receive_customer_payment",
         { p: { customer_id: id, method_id: p.methodId, amount_minor: p.amountMinor, reference: p.reference, record_as_credit: p.recordAsCredit } },
-        ["customers"],
+        ["customers", "cash"],
       );
     },
 
@@ -378,11 +378,11 @@ function useStoreValue() {
       await rpc(
         "record_expense",
         { p: { date: e.date, category: e.category, description: e.description, currency: e.currency, amount_minor: e.amountMinor, method: e.method, reference: e.reference } },
-        ["expenses"],
+        ["expenses", "cash"],
       );
     },
     async voidExpense(id: string, reason: string) {
-      await rpc("void_expense", { p_id: id, p_reason: reason }, ["expenses"]);
+      await rpc("void_expense", { p_id: id, p_reason: reason }, ["expenses", "cash"]);
     },
     async openShift(float: Record<Currency, number>) {
       await rpc("open_shift", { p_float_usd: float.USD, p_float_zwg: float.ZWG }, ["shifts"]);

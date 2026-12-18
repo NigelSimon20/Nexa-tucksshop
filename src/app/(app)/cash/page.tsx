@@ -3,10 +3,23 @@
 import { useState } from "react";
 import { ShiftModal } from "@/components/till/ShiftModal";
 import { Badge, Button, Card, Empty, Modal, PageHeader, StatCard, Table, Td } from "@/components/ui";
-import { useShop } from "@/lib/data/store";
+import { can, useShop } from "@/lib/data/store";
 import { cashOnHand, expectedDrawer, userName } from "@/lib/data/selectors";
 import { dateTime, money } from "@/lib/format";
-import type { Currency, Shift } from "@/lib/types";
+import type { CashMovement, Currency, Shift } from "@/lib/types";
+
+const KIND_LABEL: Record<CashMovement["kind"], string> = {
+  sale: "Cash sale",
+  change: "Change given",
+  void: "Sale voided",
+  debt_payment: "Debt collected",
+  expense: "Expense",
+  supplier_payment: "Supplier paid",
+  float: "Float",
+  drop: "Cash drop",
+  petty_cash: "Petty cash",
+  over_short: "Cash over/short",
+};
 
 export default function CashPage() {
   const { db, me } = useShop();
@@ -14,7 +27,9 @@ export default function CashPage() {
   const [shiftModal, setShiftModal] = useState(false);
   const cash = cashOnHand(db);
   const myOpen = db.shifts.find((s) => s.status === "open" && s.cashierId === me?.id) ?? null;
-  const visible = me?.role === "cashier" ? db.shifts.filter((s) => s.cashierId === me.id) : db.shifts;
+  const manager = can(me?.role, "manage");
+  const visible = manager ? db.shifts : db.shifts.filter((s) => s.cashierId === me?.id);
+  const recent = [...db.cashMovements].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30);
 
   const diff = (s: Shift, c: Currency) => (s.counted && s.expected ? s.counted[c] - s.expected[c] : null);
   const diffText = (s: Shift) => {
@@ -37,8 +52,12 @@ export default function CashPage() {
         actions={<Button onClick={() => setShiftModal(true)}>{myOpen ? "Close my shift" : "Open shift"}</Button>}
       />
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Cash on hand (USD)" value={money(cash.USD)} sub="Recorded in, minus change and cash expenses" />
-        <StatCard label="Cash on hand (ZiG)" value={money(cash.ZWG, "ZWG")} />
+        {manager && (
+          <>
+            <StatCard label="Cash on hand (USD)" value={money(cash.USD)} sub="Every cash movement: sales, change, debts collected, expenses, suppliers paid" />
+            <StatCard label="Cash on hand (ZiG)" value={money(cash.ZWG, "ZWG")} />
+          </>
+        )}
         <StatCard label="Open shifts" value={db.shifts.filter((s) => s.status === "open").length} />
         <StatCard label="Today's rate" value={`1 USD = ${db.rates[0]?.rate ?? "—"} ZiG`} />
       </div>
@@ -67,6 +86,25 @@ export default function CashPage() {
           </Table>
         )}
       </Card>
+      {manager && (
+        <Card title="Recent cash movements" className="mt-5">
+          {!recent.length ? (
+            <Empty title="No cash has moved yet" />
+          ) : (
+            <Table head={["When", "What", "Reference", "USD", "ZiG"]} align={["left", "left", "left", "right", "right"]}>
+              {recent.map((m) => (
+                <tr key={m.id}>
+                  <Td className="whitespace-nowrap">{dateTime(m.at)}</Td>
+                  <Td>{KIND_LABEL[m.kind]}</Td>
+                  <Td>{m.ref}</Td>
+                  <Td className={`text-right tabular ${m.amountMinor < 0 ? "text-red-600" : ""}`}>{m.currency === "USD" ? money(m.amountMinor) : ""}</Td>
+                  <Td className={`text-right tabular ${m.amountMinor < 0 ? "text-red-600" : ""}`}>{m.currency === "ZWG" ? money(m.amountMinor, "ZWG") : ""}</Td>
+                </tr>
+              ))}
+            </Table>
+          )}
+        </Card>
+      )}
       {view && (
         <Modal open onClose={() => setView(null)} title={`Shift ${view.number}`}>
           <p className="mb-3 text-sm text-slate-600">
@@ -86,7 +124,7 @@ export default function CashPage() {
               </tr>
             ))}
           </Table>
-          <p className="mt-3 text-xs text-slate-500">Expected = float + cash taken − change given. EcoCash, card and bank payments never count as drawer cash.</p>
+          <p className="mt-3 text-xs text-slate-500">Expected = float + the shift&apos;s cash movements (cash sales less change, debts collected in cash, cash paid out). EcoCash, card and bank payments never count as drawer cash.</p>
         </Modal>
       )}
       {shiftModal && <ShiftModal db={db} shift={myOpen} onClose={() => setShiftModal(false)} />}

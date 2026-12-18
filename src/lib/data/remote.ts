@@ -10,7 +10,7 @@ export type Topic =
   | "shop" | "staff" | "products" | "sales" | "customers" | "notifications" | "stock" | "buying"
   | "expenses" | "shifts" | "rates" | "held" | "subscription" | "cash";
 
-export const ALL_TOPICS: Topic[] = ["shop", "staff", "products", "sales", "customers", "notifications", "stock", "buying", "expenses", "shifts", "rates", "held", "subscription"];
+export const ALL_TOPICS: Topic[] = ["shop", "staff", "products", "sales", "customers", "notifications", "stock", "buying", "expenses", "shifts", "rates", "held", "subscription", "cash"];
 
 type Row = Record<string, unknown>;
 const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
@@ -170,6 +170,17 @@ async function loadShifts(sb: SupabaseClient): Promise<Pick<DB, "shifts">> {
   };
 }
 
+async function loadCash(sb: SupabaseClient): Promise<Pick<DB, "cashMovements">> {
+  // Managers get every movement; a cashier only those of their own shifts (RLS).
+  const rows = await all(sb, "cash_movements", "at");
+  return {
+    cashMovements: rows.map((r) => ({
+      id: s(r.id), at: s(r.at), shiftId: r.shift_id ? s(r.shift_id) : null, currency: toCurrency(r.currency), amountMinor: n(r.amount_minor),
+      kind: s(r.kind) as DB["cashMovements"][number]["kind"], ref: s(r.ref),
+    })),
+  };
+}
+
 async function loadRates(sb: SupabaseClient): Promise<Pick<DB, "rates">> {
   const rows = await all(sb, "rates", "at", false);
   return { rates: rows.map((r) => ({ id: s(r.id), at: s(r.at), rate: n(r.rate), setBy: s(r.set_by_name) })) };
@@ -190,7 +201,8 @@ async function loadSubscription(sb: SupabaseClient): Promise<Pick<DB, "subscript
   };
 }
 
-const LOADERS: Record<Exclude<Topic, "cash">, (sb: SupabaseClient, shopId: string) => Promise<Partial<DB>>> = {
+const LOADERS: Record<Topic, (sb: SupabaseClient, shopId: string) => Promise<Partial<DB>>> = {
+  cash: loadCash,
   shop: loadShop,
   staff: loadStaff,
   products: loadProducts,
@@ -208,13 +220,13 @@ const LOADERS: Record<Exclude<Topic, "cash">, (sb: SupabaseClient, shopId: strin
 
 export const EMPTY_DB: Omit<DB, "shop" | "settings"> = {
   version: 0, users: [], products: [], categories: [], customers: [], customerLedger: [], suppliers: [], supplierLedger: [], receipts: [],
-  paymentMethods: [], sales: [], expenses: [], expenseCategories: [], shifts: [], movements: [], adjustments: [],
+  paymentMethods: [], sales: [], expenses: [], expenseCategories: [], shifts: [], movements: [], cashMovements: [], adjustments: [],
   stockTakes: [], rates: [], notifications: [], subscriptionPayments: [], held: [], platformShops: [], counters: {},
 };
 
 /** Load the given topics (all of them by default). Returns only the parts that were loaded. */
 export async function loadTopics(sb: SupabaseClient, shopId: string, topics: Topic[] = ALL_TOPICS): Promise<Partial<DB>> {
-  const wanted = [...new Set(topics)].filter((t): t is Exclude<Topic, "cash"> => t !== "cash");
+  const wanted = [...new Set(topics)];
   const parts = await Promise.all(wanted.map((t) => LOADERS[t](sb, shopId)));
   return Object.assign({}, ...parts);
 }
