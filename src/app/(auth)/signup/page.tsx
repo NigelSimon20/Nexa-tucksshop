@@ -1,25 +1,43 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button, ErrorText, Field, Input, attempt } from "@/components/ui";
 import { useStore } from "@/lib/data/store";
+import { checkNewPassword } from "@/lib/auth";
 
 export default function SignupPage() {
   const { signUp } = useStore();
-  const router = useRouter();
-  const [f, setF] = useState({ shopName: "", ownerName: "", phone: "", login: "", password: "" });
+  const [f, setF] = useState({ shopName: "", ownerName: "", phone: "", login: "", password: "", rate: "" });
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [created, setCreated] = useState<string | null>(null);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    attempt(() => {
-      if (f.password.length < 8) throw new Error("Choose a password of at least 8 characters");
-      signUp(f);
-      router.replace("/dashboard");
-    }, setError);
+    setBusy(true);
+    void attempt(async () => {
+      const pwProblem = checkNewPassword(f.password);
+      if (pwProblem) throw new Error(pwProblem);
+      const rate = Number(f.rate);
+      if (!(rate > 0)) throw new Error("Enter today's rate, for example 26.75");
+      const r = await signUp({ ...f, login: f.login.trim().toLowerCase(), rate });
+      setCreated(r.shopCode);
+    }, setError).then(() => setBusy(false));
   };
+
+  if (created)
+    return (
+      <div className="space-y-4 rounded-2xl bg-white p-6 shadow-xl">
+        <h2 className="text-xl font-semibold">Your shop is ready</h2>
+        <p className="text-sm text-slate-600">Write down your shop code. You and your staff need it to sign in.</p>
+        <div className="rounded-lg bg-slate-100 p-3 font-mono text-lg">{created}</div>
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- full load so the new session starts clean */}
+        <a href="/" className="block rounded-lg bg-brand-600 py-3 text-center font-semibold text-white">
+          Open my shop
+        </a>
+      </div>
+    );
 
   return (
     <>
@@ -39,14 +57,17 @@ export default function SignupPage() {
           <Field label="Phone">
             <Input type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} required placeholder="0772 123 456" />
           </Field>
-          <Field label="Sign-in name">
-            <Input value={f.login} onChange={(e) => setF({ ...f, login: e.target.value })} required />
+          <Field label="Sign-in name" hint="Letters, numbers, dots">
+            <Input value={f.login} onChange={(e) => setF({ ...f, login: e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, "") })} required autoCapitalize="none" />
           </Field>
         </div>
-        <Field label="Password" hint="At least 8 characters. In demo mode any password works for this new shop.">
-          <Input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required />
+        <Field label="Today's ZiG rate" hint="ZiG for 1 US dollar. You can change it every day in Settings.">
+          <Input inputMode="decimal" value={f.rate} onChange={(e) => setF({ ...f, rate: e.target.value })} required placeholder="e.g. 26.75" />
         </Field>
-        <Button type="submit" size="lg" className="w-full">
+        <Field label="Password" hint="At least 8 characters">
+          <Input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required autoComplete="new-password" />
+        </Field>
+        <Button type="submit" size="lg" className="w-full" loading={busy}>
           Create my shop
         </Button>
       </form>

@@ -13,9 +13,10 @@ const ROLE_INFO: [Role, string, string][] = [
 ];
 
 export default function StaffPage() {
-  const { db, me, updateUser } = useShop();
+  const { db, me, updateUser, resetPassword } = useShop();
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [issued, setIssued] = useState<{ name: string; login: string; password: string } | null>(null);
   const active = db.users.filter((u) => u.status === "active").length;
 
   return (
@@ -35,7 +36,7 @@ export default function StaffPage() {
                 {u.id === me?.id ? (
                   <span className="capitalize">{u.role}</span>
                 ) : (
-                  <Select value={u.role} onChange={(e) => attempt(() => updateUser(u.id, { role: e.target.value as Role }), setError)} className="h-8 w-36">
+                  <Select value={u.role} onChange={(e) => void attempt(() => updateUser(u.id, { role: e.target.value as Role }), setError)} className="h-8 w-36">
                     {ROLE_INFO.map(([r, l]) => (
                       <option key={r} value={r}>
                         {l}
@@ -51,10 +52,20 @@ export default function StaffPage() {
               <Td className="whitespace-nowrap text-right">
                 {u.id !== me?.id && (
                   <>
-                    <Button size="sm" variant="ghost" onClick={() => alert(`Password resets for ${u.fullName} will be sent through Supabase Auth once it is connected.`)}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        if (!confirm(`Give ${u.fullName} a new temporary password? Their current password stops working.`)) return;
+                        void attempt(async () => {
+                          const r = await resetPassword(u.id);
+                          setIssued({ name: u.fullName, login: u.login, password: r.tempPassword });
+                        }, setError);
+                      }}
+                    >
                       Reset password
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => attempt(() => updateUser(u.id, { status: u.status === "active" ? "disabled" : "active" }), setError)}>
+                    <Button size="sm" variant="ghost" onClick={() => void attempt(() => updateUser(u.id, { status: u.status === "active" ? "disabled" : "active" }), setError)}>
                       {u.status === "active" ? "Disable" : "Enable"}
                     </Button>
                   </>
@@ -74,29 +85,36 @@ export default function StaffPage() {
         </ul>
       </Card>
       {adding && <AddUser onClose={() => setAdding(false)} />}
+      {issued && <IssuedPassword shopCode={db.shop.code} {...issued} onClose={() => setIssued(null)} />}
     </div>
   );
 }
 
+/** Shown once: the temporary password is not stored anywhere the owner can see it again. */
+function IssuedPassword({ name, login, password, shopCode, onClose }: { name: string; login: string; password: string; shopCode: string; onClose: () => void }) {
+  return (
+    <Modal open onClose={onClose} title={`Give these details to ${name}`}>
+      <div className="space-y-3 text-sm">
+        <div className="rounded-lg bg-slate-100 p-3 font-mono">
+          Shop code: {shopCode}
+          <br />
+          Sign-in name: {login}
+          <br />
+          Temporary password: {password}
+        </div>
+        <p className="text-slate-600">This password is shown only once. They must choose their own password the first time they sign in.</p>
+        <Button onClick={onClose}>Done</Button>
+      </div>
+    </Modal>
+  );
+}
+
 function AddUser({ onClose }: { onClose: () => void }) {
-  const { addUser } = useShop();
+  const { addUser, db } = useShop();
   const [f, setF] = useState({ fullName: "", login: "", phone: "", role: "cashier" as Role });
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
-  if (done)
-    return (
-      <Modal open onClose={onClose} title="Give these details to the staff member">
-        <div className="space-y-3 text-sm">
-          <div className="rounded-lg bg-slate-100 p-3 font-mono">
-            Sign-in: {f.login}
-            <br />
-            Password (demo): demo1234
-          </div>
-          <p className="text-slate-600">With Supabase connected, they will get an invite link to set their own password.</p>
-          <Button onClick={onClose}>Done</Button>
-        </div>
-      </Modal>
-    );
+  const [password, setPassword] = useState<string | null>(null);
+  if (password) return <IssuedPassword name={f.fullName} login={f.login} password={password} shopCode={db.shop.code} onClose={onClose} />;
   return (
     <Modal open onClose={onClose} title="Add staff member">
       <div className="space-y-4">
@@ -122,10 +140,11 @@ function AddUser({ onClose }: { onClose: () => void }) {
           </Button>
           <Button
             onClick={() =>
-              attempt(() => {
+              void attempt(async () => {
                 if (f.fullName.trim().length < 2 || f.login.length < 3) throw new Error("Enter a name and a sign-in name of at least 3 characters");
-                addUser({ ...f, fullName: f.fullName.trim() });
-              }, setError) && setDone(true)
+                const r = await addUser({ ...f, fullName: f.fullName.trim() });
+                setPassword(r.tempPassword);
+              }, setError)
             }
           >
             Add

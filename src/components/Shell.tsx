@@ -83,16 +83,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="font-medium text-white">{me.fullName}</div>
       <div className="text-xs capitalize text-slate-400">{me.role}</div>
       <div className="mt-2 flex gap-4 text-xs text-slate-300">
-        <button className="hover:text-white" onClick={() => alert("Password changes will use Supabase Auth once it is connected.")}>
+        <Link className="hover:text-white" href="/change-password">
           Change password
-        </button>
-        <button
-          className="hover:text-white"
-          onClick={() => {
-            signOut();
-            router.replace("/login");
-          }}
-        >
+        </Link>
+        <button className="hover:text-white" onClick={() => void signOut()}>
           Sign out
         </button>
       </div>
