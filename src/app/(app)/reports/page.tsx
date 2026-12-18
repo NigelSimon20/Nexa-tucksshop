@@ -5,8 +5,9 @@ import { Suspense, useState, type ReactNode } from "react";
 import { CashierSelect } from "@/components/PeriodPicker";
 import { Button, Card, Empty, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
-import { byMethod, completedSales, dailySeries, productStats, slowMovers, summary, userName } from "@/lib/data/selectors";
+import { byMethod, completedSales, dailySeries, productStats, slowMovers, userName } from "@/lib/data/selectors";
 import { downloadCsv } from "@/lib/csv";
+import { profitAndLoss } from "@/lib/domain/profit";
 import { addDays, harareDate, money, PERIODS, periodRange, pct, type Period } from "@/lib/format";
 import type { DB } from "@/lib/types";
 
@@ -135,13 +136,8 @@ function build(db: DB, key: string, range: { from: string; to: string }, cashier
         rows: db.suppliers.map((s) => ({ cells: [s.name, s.phone, money(s.balanceMinor)] })),
       };
     default: {
-      const s = summary(db, range, cashier || undefined);
-      const cats = new Map<string, number>();
-      db.expenses
-        .filter((e) => e.status === "recorded" && e.date >= range.from && e.date <= range.to)
-        .forEach((e) => cats.set(e.category, (cats.get(e.category) ?? 0) + (e.currency === "USD" ? e.amountMinor : Math.round(e.amountMinor / (db.rates[0]?.rate ?? 1)))));
-      const losses = db.adjustments.filter((a) => a.qty < 0 && harareDate(a.at) >= range.from && harareDate(a.at) <= range.to);
-      const lossValue = Math.round(losses.reduce((t, a) => t + a.qty * (db.products.find((p) => p.id === a.productId)?.avgCostMinor ?? 0), 0));
+      const pl = profitAndLoss(db, range, cashier || undefined);
+      const s = pl.summary;
       return {
         title: "Profit and loss",
         dated: true,
@@ -150,9 +146,9 @@ function build(db: DB, key: string, range: { from: string; to: string }, cashier
           { cells: ["Sales revenue (after discounts and voids)", money(s.revenue)], bold: true },
           { cells: ["Cost of goods sold", money(-s.cost)], negative: true },
           { cells: ["Gross profit", money(s.gross)], bold: true },
-          ...(cashier ? [] : [...cats].map(([c, v]) => ({ cells: [`Expense: ${c}`, money(-v)], negative: true }))),
-          { cells: ["Stock losses and adjustments (damage, expiry, theft)", money(lossValue)], negative: lossValue < 0 },
-          { cells: ["Net operating profit", money(s.gross - (cashier ? 0 : s.expenses) + lossValue)], bold: true },
+          ...pl.expensesByCategory.map(([c, v]) => ({ cells: [`Expense: ${c}`, money(-v)], negative: true })),
+          { cells: ["Stock losses and adjustments (damage, expiry, theft)", money(pl.lossValue)], negative: pl.lossValue < 0 },
+          { cells: ["Net operating profit", money(pl.net)], bold: true },
         ],
         notes: [
           `${s.count} sales. Credit sales included in revenue: ${money(s.credit)}.`,
