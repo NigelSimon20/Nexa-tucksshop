@@ -11,7 +11,7 @@ export function profitAndLoss(db: DB, range: Range, cashierId?: string) {
   const cats = new Map<string, number>();
   db.expenses
     .filter((e) => e.status === "recorded" && e.date >= range.from && e.date <= range.to)
-    .forEach((e) => cats.set(e.category, (cats.get(e.category) ?? 0) + (e.currency === "USD" ? e.amountMinor : Math.round(e.amountMinor / (db.rates[0]?.rate ?? 1)))));
+    .forEach((e) => cats.set(e.category, (cats.get(e.category) ?? 0) + e.amountUsdMinor));
   const losses = db.adjustments.filter((a) => a.qty < 0 && harareDate(a.at) >= range.from && harareDate(a.at) <= range.to);
   const lossValue = Math.round(losses.reduce((t, a) => t + a.qty * (db.products.find((p) => p.id === a.productId)?.avgCostMinor ?? 0), 0));
   return {

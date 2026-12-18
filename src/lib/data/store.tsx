@@ -368,7 +368,7 @@ function useStoreValue() {
     },
 
     // ---------- Money ----------
-    async recordExpense(e: Omit<Expense, "id" | "number" | "status">) {
+    async recordExpense(e: Omit<Expense, "id" | "number" | "status" | "rate" | "amountUsdMinor">) {
       await rpc(
         "record_expense",
         { p: { date: e.date, category: e.category, description: e.description, currency: e.currency, amount_minor: e.amountMinor, method: e.method, reference: e.reference } },

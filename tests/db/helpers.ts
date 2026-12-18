@@ -7,6 +7,8 @@ import { afterAll } from "vitest";
 import { staffEmail } from "@/lib/auth";
 import { deleteShop } from "@/lib/server/import";
 import { harareDate } from "@/lib/format";
+import { EMPTY_DB, loadTopics } from "@/lib/data/remote";
+import type { DB } from "@/lib/types";
 
 export const PASSWORD = "test-password-123";
 const url = () => process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -115,4 +117,9 @@ export async function call<T = unknown>(c: SupabaseClient, fn: string, args: Rec
 export async function product(s: TestShop, id: string) {
   const { data } = await s.admin.from("products").select("*").eq("id", id).single();
   return { ...data, avg_cost_minor: Number(data!.avg_cost_minor) } as { stock: number; avg_cost_minor: number; price_minor: number };
+}
+
+/** The shop's data as the owner's app loads it. */
+export async function loadDb(s: TestShop): Promise<DB> {
+  return { ...EMPTY_DB, ...(await loadTopics(s.owner, s.shopId)) } as DB;
 }

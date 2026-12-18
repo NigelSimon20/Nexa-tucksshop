@@ -14,14 +14,14 @@ export default function ExpensesPage() {
   const [adding, setAdding] = useState(false);
   const range = periodRange(period, custom);
   const list = db.expenses.filter((e) => e.date >= range.from && e.date <= range.to).sort((a, b) => b.date.localeCompare(a.date));
-  const totals: Record<Currency, number> = { USD: 0, ZWG: 0 };
-  list.filter((e) => e.status === "recorded").forEach((e) => (totals[e.currency] += e.amountMinor));
+  const recorded = list.filter((e) => e.status === "recorded");
+  const usdTotal = recorded.reduce((t, e) => t + e.amountUsdMinor, 0);
 
   return (
     <div>
       <PageHeader
         title="Expenses"
-        subtitle={[totals.USD && money(totals.USD), totals.ZWG && money(totals.ZWG, "ZWG")].filter(Boolean).join(" + ") || "Rent, ZESA, transport and other running costs"}
+        subtitle={recorded.length ? `${money(usdTotal)} in this period (ZiG expenses at the rate on their date)` : "Rent, ZESA, transport and other running costs"}
         actions={<Button onClick={() => setAdding(true)}>Record expense</Button>}
       />
       <div className="mb-4">
@@ -31,7 +31,7 @@ export default function ExpensesPage() {
         {!list.length ? (
           <Empty title="No expenses in this period" />
         ) : (
-          <Table head={["Date", "Category", "Description", "Paid by", "Amount", ""]}>
+          <Table head={["Date", "Category", "Description", "Paid by", "Amount", "In USD", ""]}>
             {list.map((e) => (
               <tr key={e.id} className={e.status === "voided" ? "text-slate-400" : ""}>
                 <Td className="whitespace-nowrap">{e.date}</Td>
@@ -44,6 +44,10 @@ export default function ExpensesPage() {
                   {e.reference && <span className="text-xs text-slate-500"> · {e.reference}</span>}
                 </Td>
                 <Td className="font-semibold tabular">{money(e.amountMinor, e.currency)}</Td>
+                <Td className="tabular">
+                  {money(e.amountUsdMinor)}
+                  {e.currency === "ZWG" && <span className="block text-xs text-slate-500">at {e.rate}</span>}
+                </Td>
                 <Td className="text-right">
                   {e.status === "recorded" && (
                     <button
@@ -104,7 +108,11 @@ function AddExpense({ onClose }: { onClose: () => void }) {
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Currency">
-            <Select value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value as Currency, methodId: e.target.value === "USD" ? "pm-cash-usd" : "pm-cash-zwg" })}>
+            <Select value={f.currency} onChange={(e) => {
+                const currency = e.target.value as Currency;
+                setF({ ...f, currency, methodId: db.paymentMethods.find((x) => x.kind === "cash" && x.currency === currency)?.id ?? "" });
+              }}
+            >
               <option value="USD">USD</option>
               <option value="ZWG">ZiG</option>
             </Select>

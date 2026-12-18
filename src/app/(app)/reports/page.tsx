@@ -152,7 +152,7 @@ function build(db: DB, key: string, range: { from: string; to: string }, cashier
         ],
         notes: [
           `${s.count} sales. Credit sales included in revenue: ${money(s.credit)}.`,
-          "Revenue counts credit sales when sold, not when paid. Cost of goods uses weighted-average cost at the time of each sale. ZiG expenses are converted at today's rate.",
+          "Revenue counts credit sales when sold, not when paid. Cost of goods uses weighted-average cost at the time of each sale. ZiG expenses count at the rate in force on their date, fixed when they were recorded.",
         ],
       };
     }

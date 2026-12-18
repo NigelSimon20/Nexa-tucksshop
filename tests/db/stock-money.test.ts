@@ -2,7 +2,9 @@
 // money.test.ts. Tests named "today (BUG-NN)" pin a known bug; Phase 2 flips them.
 
 import { beforeAll, describe, expect, it } from "vitest";
-import { addCustomer, addProduct, call, makeShop, product, type TestShop } from "./helpers";
+import { addDays } from "@/lib/format";
+import { profitAndLoss } from "@/lib/domain/profit";
+import { addCustomer, addProduct, call, loadDb, makeShop, product, type TestShop } from "./helpers";
 
 let s: TestShop;
 beforeAll(async () => {
@@ -109,6 +111,28 @@ describe("customers, suppliers, expenses, rate", () => {
     expect(data!.balance_minor).toBe(5860);
     const { count: ledger } = await s.admin.from("supplier_ledger").select("id", { count: "exact", head: true }).eq("supplier_id", sup!.id);
     expect(ledger).toBe(0);
+  });
+
+  describe("BUG-01: ZiG expenses keep their USD value", () => {
+    it("ZiG 267.50 at rate 26.75 is US$10.00, and stays 10.00 after the rate changes to 30", async () => {
+      const shop = await makeShop();
+      await call(shop.owner, "record_expense", { p: { date: shop.today, category: "Electricity", description: "ZESA", currency: "ZWG", amount_minor: 26750, method: "EcoCash (ZiG)", reference: "MP1" } });
+      await call(shop.owner, "set_rate", { p_rate: 30 });
+      const { data } = await shop.admin.from("expenses").select("rate, amount_usd_minor").eq("shop_id", shop.shopId).single();
+      expect({ rate: Number(data!.rate), usd: data!.amount_usd_minor }).toEqual({ rate: 26.75, usd: 1000 });
+      const db = await loadDb(shop);
+      expect(profitAndLoss(db, { from: shop.today, to: shop.today }).summary.expenses).toBe(1000);
+    });
+
+    it("a back-dated expense uses the rate in force on its date", async () => {
+      const shop = await makeShop();
+      const lastWeek = addDays(shop.today, -7);
+      // The shop's history: 25.00 until yesterday, then today's 26.75 (from makeShop).
+      await shop.admin.from("rates").insert({ shop_id: shop.shopId, rate: 25, set_by_name: "Chipo Moyo", at: `${addDays(shop.today, -10)}T08:00:00Z` });
+      await call(shop.owner, "record_expense", { p: { date: lastWeek, category: "Rent", description: "", currency: "ZWG", amount_minor: 5000, method: "Cash (ZiG)" } });
+      const { data } = await shop.admin.from("expenses").select("rate, amount_usd_minor").eq("shop_id", shop.shopId).single();
+      expect({ rate: Number(data!.rate), usd: data!.amount_usd_minor }).toEqual({ rate: 25, usd: 200 });
+    });
   });
 
   it("numbers expenses and refuses zero", async () => {

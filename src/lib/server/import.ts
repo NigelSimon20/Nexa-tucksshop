@@ -138,7 +138,7 @@ export async function importShopDb(admin: SupabaseClient, db: DB, opts: ImportOp
 
     await insert(admin, "expenses", db.expenses.map((e) => ({
       shop_id: shopId, number: e.number, date: e.date, category: e.category, description: e.description, currency: e.currency, amount_minor: e.amountMinor,
-      method: e.method, reference: e.reference, status: e.status, void_reason: e.voidReason ?? null, created_by: owner,
+      rate: e.rate ?? null, amount_usd_minor: e.amountUsdMinor ?? null, method: e.method, reference: e.reference, status: e.status, void_reason: e.voidReason ?? null, created_by: owner,
     })));
     await insert(admin, "rates", db.rates.map((r) => ({ shop_id: shopId, at: r.at, rate: r.rate, set_by_name: r.setBy, created_at: r.at, created_by: owner })));
     await insert(admin, "notifications", db.notifications.map((n) => ({ shop_id: shopId, at: n.at, kind: n.kind, title: n.title, body: n.body, read: n.read, href: n.href ?? null, created_at: n.at })));

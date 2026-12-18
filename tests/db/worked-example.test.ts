@@ -1,6 +1,7 @@
 // The QA audit's worked example, run through the real database functions and loaded back the way
-// the app loads it. Same figures as tests/domain/worked-example.test.ts:
-// today the P&L says 38.23 and the Dashboard 40.61; Phase 2 makes both 34.83.
+// the app loads it. Before Phase 2 the P&L said 38.23 and the Dashboard 40.61; Phase 2 makes both
+// 34.83. The "now" tests track the figures as each bug is fixed:
+//   BUG-01 keeps the ZiG expense at US$10.00 (−1.08): P&L 37.15, Dashboard 39.53.
 
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadTopics } from "@/lib/data/remote";
@@ -41,14 +42,15 @@ describe("worked example from the QA audit, through Supabase", () => {
     expect([x.revenue, x.cost, x.gross]).toEqual([26800, 18947, 7853]);
   });
 
-  it("today: the P&L reports 38.23", () => {
+  it("now (after BUG-01): the P&L reports 37.15", () => {
     const pl = profitAndLoss(db, range);
+    expect(pl.summary.expenses).toBe(3900);
     expect(pl.lossValue).toBe(-238);
-    expect(pl.net).toBe(3823);
+    expect(pl.net).toBe(3715);
   });
 
-  it("today (BUG-03): the Dashboard reports 40.61", () => {
-    expect(summary(db, range).net).toBe(4061);
+  it("now (BUG-03): the Dashboard reports 39.53", () => {
+    expect(summary(db, range).net).toBe(3953);
   });
 
   it.fails("Phase 2 target: the P&L reports 34.83", () => {

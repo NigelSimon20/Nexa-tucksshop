@@ -20,7 +20,7 @@ export function summary(db: DB, range: Range, cashierId?: string) {
   const cost = Math.round(sales.reduce((s, x) => s + saleCost(x), 0));
   const expenses = db.expenses
     .filter((e) => e.status === "recorded" && e.date >= range.from && e.date <= range.to)
-    .reduce((s, e) => s + (e.currency === "USD" ? e.amountMinor : Math.round(e.amountMinor / (db.rates[0]?.rate ?? 1))), 0);
+    .reduce((s, e) => s + e.amountUsdMinor, 0);
   const gross = revenue - cost;
   return {
     sales,

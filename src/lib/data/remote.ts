@@ -142,7 +142,7 @@ async function loadExpenses(sb: SupabaseClient): Promise<Pick<DB, "expenses">> {
   return {
     expenses: rows.map((e) => ({
       id: s(e.id), number: s(e.number), date: s(e.date), category: s(e.category), description: s(e.description), currency: toCurrency(e.currency),
-      amountMinor: n(e.amount_minor), method: s(e.method), reference: e.reference ? s(e.reference) : null, status: s(e.status) as "recorded" | "voided",
+      amountMinor: n(e.amount_minor), rate: n(e.rate), amountUsdMinor: n(e.amount_usd_minor), method: s(e.method), reference: e.reference ? s(e.reference) : null, status: s(e.status) as "recorded" | "voided",
       ...(e.void_reason ? { voidReason: s(e.void_reason) } : {}),
     })),
   };

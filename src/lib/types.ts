@@ -152,7 +152,11 @@ export interface Expense {
   category: string;
   description: string;
   currency: Currency;
-  amountMinor: number;
+  amountMinor: number; // in `currency`
+  /** ZiG per 1 USD in force on `date`, fixed when the expense was saved. */
+  rate: number;
+  /** USD value at `rate`. Reports add this up; it never changes when the rate does. */
+  amountUsdMinor: number;
   method: string;
   reference: string | null;
   status: "recorded" | "voided";
