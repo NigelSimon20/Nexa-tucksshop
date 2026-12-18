@@ -68,6 +68,31 @@ describe("no direct writes, for anyone", () => {
   });
 });
 
+describe("internal functions are not callable from the app", () => {
+  // Helpers start with "_"; the others are for the server (service role) only. Each is called with
+  // arguments aimed at shop A, as a signed-out visitor and as shop B's owner.
+  const internal: [string, (shop: string) => Record<string, unknown>][] = [
+    ["_next_number", (shop) => ({ p_shop: shop, p_name: "sale", p_prefix: "S" })],
+    ["_touch", (shop) => ({ p_shop: shop, topics: ["sales"] })],
+    ["_rate_on", (shop) => ({ p_shop: shop, p_date: "2026-01-01" })],
+    ["_current_rate", (shop) => ({ p_shop: shop })],
+    ["_today", () => ({})],
+    ["_norm_ref", () => ({ p: "x" })],
+    ["backfill_shop", (shop) => ({ p_shop: shop })],
+    ["create_shop", () => ({ p_owner: "00000000-0000-0000-0000-000000000000", p: {} })],
+    ["login_locked_until", () => ({ p_key: "x" })],
+    ["record_login_failure", () => ({ p_key: "x" })],
+  ];
+  for (const [fn, args] of internal) {
+    it(`${fn} is refused for signed-out visitors and members`, async () => {
+      for (const client of [anonClient(), b.owner]) {
+        const { error } = await client.rpc(fn, args(a.shopId));
+        expect(error?.code, `${fn} should be refused`).toMatch(/^(42501|PGRST202)$/);
+      }
+    });
+  }
+});
+
 describe("shops are separate (Row Level Security)", () => {
   it("another shop's owner sees none of shop A's data", async () => {
     for (const t of ["sales", "customers", "expenses", "products_v", "memberships", "rates"]) {
