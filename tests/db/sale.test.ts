@@ -68,11 +68,50 @@ describe("change and split payments", () => {
     await expect(call(s.cashier, "complete_sale", { p: saleInput([[bread, 1]], [eco(110)]) })).rejects.toThrow("Enter the EcoCash (USD) reference");
   });
 
-  it("refuses a reference already used; today (BUG-14) the lower-case copy is accepted", async () => {
-    const ref = `ABC${Date.now()}`;
-    await call(s.cashier, "complete_sale", { p: saleInput([[bread, 1]], [eco(110, ref)]) });
-    await expect(call(s.cashier, "complete_sale", { p: saleInput([[bread, 1]], [eco(110, ref)]) })).rejects.toThrow("already been used");
-    await expect(call(s.cashier, "complete_sale", { p: saleInput([[bread, 1]], [eco(110, ref.toLowerCase())]) })).resolves.toBeTruthy();
+  describe("BUG-14: a payment reference is used once per method", () => {
+    const card = (amount: number, reference: string) => ({ method_id: s.method["card"]!, amount_minor: amount, reference });
+    const sell = (pay: ReturnType<typeof eco>[]) => call<{ id: string }>(s.cashier, "complete_sale", { p: saleInput([[bread, 1]], pay) });
+
+    it("abc123 after ABC123 is refused, and so is a copy with spaces", async () => {
+      const ref = `ABC${Date.now()}`;
+      await sell([eco(110, ref)]);
+      await expect(sell([eco(110, ref.toLowerCase())])).rejects.toThrow(`EcoCash (USD) reference ${ref} has already been used`);
+      await expect(sell([eco(110, ` ${ref.slice(0, 3)} ${ref.slice(3)} `)])).rejects.toThrow("already been used");
+    });
+
+    it("keeps the reference in its normal form", async () => {
+      const ref = `nrm${Date.now()}`;
+      const sale = await sell([eco(110, ` ${ref} `)]);
+      const { data } = await s.admin.from("sale_payments").select("reference").eq("sale_id", sale.id);
+      expect(data).toEqual([{ reference: ref.toUpperCase() }]);
+    });
+
+    it("the same reference with a different method is allowed", async () => {
+      const ref = `DIF${Date.now()}`;
+      await sell([eco(110, ref)]);
+      await expect(sell([card(110, ref)])).resolves.toBeTruthy();
+    });
+
+    it("refuses the same reference twice in one sale", async () => {
+      const ref = `TWO${Date.now()}`;
+      await expect(call(s.cashier, "complete_sale", { p: saleInput([[sugar, 1]], [eco(100, ref), eco(100, ref.toLowerCase())]) })).rejects.toThrow("entered twice");
+    });
+
+    it("voiding a sale frees its reference", async () => {
+      const ref = `VOID${Date.now()}`;
+      const sale = await sell([eco(110, ref)]);
+      await call(s.owner, "void_sale", { p_id: sale.id, p_reason: "Wrong customer" });
+      await expect(sell([eco(110, ref)])).resolves.toBeTruthy();
+    });
+
+    it("the database refuses a duplicate even when written directly", async () => {
+      const ref = `IDX${Date.now()}`;
+      const sale = await sell([eco(110, ref)]);
+      const cols = "shop_id, sale_id, method_id, method_name, kind, currency, amount_minor";
+      const { data: first } = await s.admin.from("sale_payments").select(cols).eq("sale_id", sale.id).single();
+      const { error } = await s.admin.from("sale_payments").insert({ ...first!, line: 2, reference: ref.toLowerCase() });
+      expect(error?.code).toBe("23505");
+    });
   });
 
   it("ignores a price sent by the client", async () => {

@@ -32,6 +32,11 @@ export const pad = (n: number) => n.toString().padStart(6, "0");
 
 // ---------- Till ----------
 
+/** A payment reference as the database keeps it: no spaces, upper case (BUG-14). "" when there is none. */
+export function normaliseRef(ref: string | null | undefined): string {
+  return (ref ?? "").trim().toUpperCase().replace(/\s+/g, "");
+}
+
 export function completeSale(d: DB, ctx: Ctx, input: CompleteSaleInput): Sale {
   const { me } = ctx;
   if (!me) throw new UserError("Sign in first");
@@ -53,13 +58,19 @@ export function completeSale(d: DB, ctx: Ctx, input: CompleteSaleInput): Sale {
   let cashValue = 0;
   const electronic = input.payments.filter((p) => p.kind !== "cash");
   const cash = input.payments.filter((p) => p.kind === "cash");
+  const seen = new Set<string>();
   for (const p of electronic) {
     if (p.requiresRef && !p.reference?.trim()) throw new UserError(`Enter the ${p.methodName} reference`);
     const v = p.currency === "USD" ? p.amountMinor : Math.round(p.amountMinor / rate);
     if (v > remaining + 1) throw new UserError(`${p.methodName} is more than the amount still due. Change can only come from cash.`);
     remaining -= Math.min(v, remaining);
-    if (p.reference && d.sales.some((s) => s.payments.some((x) => x.reference === p.reference)))
-      throw new UserError(`Reference ${p.reference} has already been used for another sale`);
+    // BUG-14: the same check complete_sale makes, so an offline sale isn't refused later on sync.
+    const ref = normaliseRef(p.reference);
+    if (!ref) continue;
+    const used = d.sales.some((s) => s.status !== "voided" && s.payments.some((x) => x.methodId === p.methodId && normaliseRef(x.reference) === ref));
+    if (used) throw new UserError(`${p.methodName} reference ${ref} has already been used for another sale`);
+    if (seen.has(`${p.methodId}|${ref}`)) throw new UserError(`${p.methodName} reference ${ref} is entered twice`);
+    seen.add(`${p.methodId}|${ref}`);
   }
   for (const p of cash) {
     const v = p.currency === "USD" ? p.amountMinor : Math.round(p.amountMinor / rate);
@@ -91,7 +102,7 @@ export function completeSale(d: DB, ctx: Ctx, input: CompleteSaleInput): Sale {
     items,
     discountMinor: input.discountMinor,
     totalMinor: total,
-    payments: input.payments.map((p) => ({ methodId: p.methodId, methodName: p.methodName, kind: p.kind, currency: p.currency, amountMinor: p.amountMinor, ...(p.reference ? { reference: p.reference } : {}) })),
+    payments: input.payments.map((p) => ({ methodId: p.methodId, methodName: p.methodName, kind: p.kind, currency: p.currency, amountMinor: p.amountMinor, ...(normaliseRef(p.reference) ? { reference: normaliseRef(p.reference) } : {}) })),
     changeMinor,
     changeCurrency: input.changeCurrency,
     creditMinor,

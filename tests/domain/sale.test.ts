@@ -3,7 +3,7 @@
 // Tests labelled "today (BUG-NN)" describe a known bug and flip when it is fixed.
 
 import { describe, expect, it } from "vitest";
-import { completeSale } from "@/lib/domain/actions";
+import { completeSale, normaliseRef } from "@/lib/domain/actions";
 import { CASHIER, makeCtx, makeDb, pay, product } from "../fixtures";
 
 const bread = () => product("bread", 110, 80, 40);
@@ -83,10 +83,17 @@ describe("change and split payments", () => {
     expect(() => completeSale(d, makeCtx(), sale({ payments: [pay("ecoUsd", 110, "ABC123")] }))).toThrow("already been used");
   });
 
-  it("today (BUG-14): accepts the same reference in lower case", () => {
+  it("BUG-14: refuses abc123 after ABC123, and a copy with spaces", () => {
     const d = makeDb({ products: [bread()] });
-    completeSale(d, makeCtx(), sale({ payments: [pay("ecoUsd", 110, "ABC123")] }));
-    expect(() => completeSale(d, makeCtx(), sale({ payments: [pay("ecoUsd", 110, "abc123")] }))).not.toThrow();
+    const first = completeSale(d, makeCtx(), sale({ payments: [pay("ecoUsd", 110, " ABC123 ")] }));
+    expect(first.payments[0]!.reference).toBe("ABC123");
+    expect(() => completeSale(d, makeCtx(), sale({ payments: [pay("ecoUsd", 110, "abc123")] }))).toThrow("reference ABC123 has already been used");
+    expect(() => completeSale(d, makeCtx(), sale({ payments: [pay("ecoUsd", 110, "AB C123")] }))).toThrow("already been used");
+  });
+
+  it("BUG-14: normaliseRef trims, upper-cases and removes spaces", () => {
+    expect(normaliseRef(" ab c\t123 ")).toBe("ABC123");
+    expect(normaliseRef(undefined)).toBe("");
   });
 });
 
