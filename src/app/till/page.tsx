@@ -296,7 +296,7 @@ export default function TillPage() {
               </button>
             ))}
           </div>
-          <div className="mt-3 grid flex-1 auto-rows-min grid-cols-2 gap-3 overflow-y-auto pb-24 sm:grid-cols-3 xl:grid-cols-4 lg:pb-0">
+          <div className="mt-3 grid flex-1 auto-rows-min grid-cols-3 gap-2 overflow-y-auto pb-24 sm:grid-cols-3 sm:gap-3 xl:grid-cols-4 lg:pb-0">
             {products.map((p) => {
               const q = qtyIn(p.id);
               const out = p.stock <= 0;
@@ -305,16 +305,17 @@ export default function TillPage() {
                   key={p.id}
                   onClick={() => !out && add(p.id)}
                   disabled={out}
+                  aria-label={`${p.name}, ${money(p.priceMinor)}, ${out ? "out of stock" : `${p.stock} in stock`}${q ? `, ${q} in cart` : ""}`}
                   className={cn(
-                    "relative flex h-28 flex-col justify-between rounded-xl border bg-white p-3 text-left shadow-sm transition",
+                    "relative flex h-20 flex-col justify-between rounded-xl border bg-white p-2 text-left text-sm shadow-sm sm:h-28 sm:p-3 sm:text-base",
                     q ? "border-brand-600 ring-1 ring-brand-600" : "border-slate-200 hover:border-slate-300",
                     out && "cursor-not-allowed opacity-60",
                   )}
                 >
-                  <span className={cn("pr-6 font-medium", out && "text-slate-400")}>{p.name}</span>
+                  <span className={cn("line-clamp-2 pr-5 font-medium leading-tight sm:pr-6", out && "text-slate-400")}>{p.name}</span>
                   {q > 0 && <span className="absolute right-2 top-2 grid h-6 min-w-6 place-items-center rounded-full bg-brand-600 px-1.5 text-xs font-bold text-white">{q}</span>}
                   <span className="flex items-end justify-between">
-                    <span className="text-lg font-bold tabular">{money(p.priceMinor)}</span>
+                    <span className="font-bold tabular sm:text-lg">{money(p.priceMinor)}</span>
                     <span className={cn("text-sm", out ? "text-red-600" : "text-slate-500")}>{out ? "Out" : p.stock}</span>
                   </span>
                 </button>

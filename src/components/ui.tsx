@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ComponentProps, type ReactNode, type SelectHTMLAttributes } from "react";
+import { Children, Fragment, cloneElement, isValidElement, useEffect, useRef, useState, type ButtonHTMLAttributes, type ComponentProps, type ReactElement, type ReactNode, type SelectHTMLAttributes } from "react";
 import { cn } from "@/lib/format";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "link";
@@ -182,10 +182,37 @@ export function Modal({
   );
 }
 
+/**
+ * Under 640 px a table turns into a stack of cards (globals.css .rtable): each cell shows its column name
+ * from data-label, so nothing has to scroll sideways on a phone. Labels are added here from `head`, for rows
+ * written as <tr> directly inside the table.
+ */
 export function Table({ head, children, align }: { head: ReactNode[]; children: ReactNode; align?: ("left" | "right")[] }) {
+  const labels = head.map((h) => (typeof h === "string" ? h : ""));
+  const label = (row: ReactNode): ReactNode => {
+    if (!isValidElement(row)) return row;
+    if (row.type === Fragment) {
+      const p = row.props as { children?: ReactNode };
+      return cloneElement(row, {}, Children.map(p.children, label));
+    }
+    if (row.type !== "tr") return row;
+    let i = 0;
+    const p = row.props as { children?: ReactNode };
+    return cloneElement(
+      row as ReactElement<{ children?: ReactNode }>,
+      {},
+      Children.map(p.children, (cell) => {
+        if (!isValidElement(cell)) return cell;
+        const cp = cell.props as { colSpan?: number };
+        const l = labels[i] ?? "";
+        i += cp.colSpan ?? 1;
+        return l ? cloneElement(cell as ReactElement<Record<string, unknown>>, { "data-label": l }) : cell;
+      }),
+    );
+  };
   return (
-    <div className="-mx-4 overflow-x-auto px-4">
-      <table className="w-full min-w-[540px] text-sm">
+    <div className="-mx-4 px-4 sm:overflow-x-auto">
+      <table className="rtable w-full text-sm sm:min-w-[540px]">
         <thead>
           <tr className="border-b border-slate-200 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
             {head.map((h, i) => (
@@ -195,14 +222,14 @@ export function Table({ head, children, align }: { head: ReactNode[]; children: 
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100 text-navy-900">{children}</tbody>
+        <tbody className="divide-y divide-slate-100 text-navy-900">{Children.map(children, label)}</tbody>
       </table>
     </div>
   );
 }
 
-export const Td = ({ children, className, colSpan }: { children?: ReactNode; className?: string; colSpan?: number }) => (
-  <td colSpan={colSpan} className={cn("px-3 py-2.5", className)}>
+export const Td = ({ children, className, colSpan, ...rest }: { children?: ReactNode; className?: string; colSpan?: number; "data-label"?: string }) => (
+  <td colSpan={colSpan} className={cn("px-3 py-2.5", className)} {...rest}>
     {children}
   </td>
 );
