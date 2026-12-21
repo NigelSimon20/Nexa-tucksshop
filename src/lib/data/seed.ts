@@ -311,9 +311,9 @@ export function createSeed(now = new Date()): DB {
     held: [],
     audit: [],
     platformShops: [
-      { id: "shop-2", name: "Tariro Mini Mart", code: "tariro-mini-mart-nbor", phone: "0774 000 111", subscriptionStatus: "trial", trialDaysLeft: 30, users: 1, products: 0, sales30d: 0, lastSaleAt: null, createdAt: harareToIso(addDays(today, -3), 9, 0) },
-      { id: "shop-3", name: "Sekuru Banda General Dealer", code: "sekuru-banda-general-dea-nc6z", phone: "0774 000 112", subscriptionStatus: "trial", trialDaysLeft: 28, users: 1, products: 0, sales30d: 0, lastSaleAt: null, createdAt: harareToIso(addDays(today, -2), 9, 0) },
-      { id: "shop-1", name: "Mai Chipo's Tuckshop", code: "mai-chipo-s-tuckshop-siui", phone: "0772 123 456", subscriptionStatus: "trial", trialDaysLeft: 0, users: 2, products: products.length, sales30d: sales.length, lastSaleAt: lastSale?.at ?? null, createdAt: shopCreated },
+      { id: "shop-2", name: "Tariro Mini Mart", code: "tariro-mini-mart-nbor", phone: "0774 000 111", subscriptionStatus: "trial", trialDaysLeft: 30, users: 1, products: 0, sales30d: 0, voided30d: 0, lastSaleAt: null, createdAt: harareToIso(addDays(today, -3), 9, 0) },
+      { id: "shop-3", name: "Sekuru Banda General Dealer", code: "sekuru-banda-general-dea-nc6z", phone: "0774 000 112", subscriptionStatus: "trial", trialDaysLeft: 28, users: 1, products: 0, sales30d: 0, voided30d: 0, lastSaleAt: null, createdAt: harareToIso(addDays(today, -2), 9, 0) },
+      { id: "shop-1", name: "Mai Chipo's Tuckshop", code: "mai-chipo-s-tuckshop-siui", phone: "0772 123 456", subscriptionStatus: "trial", trialDaysLeft: 0, users: 2, products: products.length, sales30d: sales.filter((x) => x.status === "completed").length, voided30d: sales.filter((x) => x.status === "voided").length, lastSaleAt: lastSale?.at ?? null, createdAt: shopCreated },
     ],
     counters: { sale: saleNo, grn: receipts.length, expense: expenses.length, shift: 2, adjustment: 0, stockTake: 0 },
   };

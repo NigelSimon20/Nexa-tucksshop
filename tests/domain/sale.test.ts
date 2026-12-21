@@ -148,3 +148,12 @@ describe("BUG-17: the scan box", () => {
     expect(scanLookup([eggs, bread, bun], "bun")).toEqual({ kind: "add", product: bun });
   });
 });
+
+describe("BUG-19/31: sale counts", () => {
+  it("never counts voided sales, and names them beside the count", async () => {
+    const { saleCount } = await import("@/lib/format");
+    expect(saleCount(34, 1)).toBe("34 sales · 1 voided");
+    expect(saleCount(1)).toBe("1 sale");
+    expect(saleCount(0, 0)).toBe("0 sales");
+  });
+});

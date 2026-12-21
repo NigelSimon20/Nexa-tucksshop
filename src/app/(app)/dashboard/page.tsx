@@ -18,7 +18,7 @@ import {
   stockValue,
   userName,
 } from "@/lib/data/selectors";
-import { addDays, dateTime, firstName, harareDate, money, periodRange, pct, type Period } from "@/lib/format";
+import { addDays, dateTime, firstName, harareDate, inRange, money, periodRange, pct, saleCount, type Period } from "@/lib/format";
 
 export default function DashboardPage() {
   const { db, me } = useShop();
@@ -29,6 +29,7 @@ export default function DashboardPage() {
 
   const profit = useMemo(() => profitForPeriod(db, range, cashier || undefined), [db, range.from, range.to, cashier]); // eslint-disable-line react-hooks/exhaustive-deps
   const s = profit.summary;
+  const voided = db.sales.filter((x) => x.status === "voided" && inRange(x.at, range) && (!cashier || x.cashierId === cashier)).length;
   const stats = productStats(s.sales);
   const cash = cashOnHand(db);
   const restock = db.products
@@ -62,7 +63,7 @@ export default function DashboardPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Sales" value={money(s.revenue)} sub={`${s.count} transactions · avg ${money(s.avg)}`} />
+        <StatCard label="Sales" value={money(s.revenue)} sub={`${saleCount(s.count, voided)} · avg ${money(s.avg)}`} />
         <StatCard
           label="Gross profit"
           value={money(profit.gross)}

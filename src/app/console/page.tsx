@@ -5,7 +5,7 @@ import { FullScreenSpinner } from "@/components/Shell";
 import { Badge, Button, Card, ErrorText, Field, Input, Modal, Segmented, Select, StatCard, Table, Td, attempt, useErrorAbout } from "@/components/ui";
 import { useStore } from "@/lib/data/store";
 import { getSupabase } from "@/lib/supabase/client";
-import { REJECT_REASONS, dateTime, harareDate, money } from "@/lib/format";
+import { REJECT_REASONS, dateTime, harareDate, money, saleCount } from "@/lib/format";
 import { subscriptionPaymentFromRow } from "@/lib/data/remote";
 import type { PlatformShop, RejectReason, SubscriptionPayment } from "@/lib/types";
 
@@ -22,7 +22,7 @@ async function loadConsole(): Promise<ConsoleData> {
     shops: (shops.data as Record<string, string | number | null>[]).map((r) => ({
       id: String(r.id), name: String(r.name), code: String(r.code), phone: String(r.phone), subscriptionStatus: r.subscription_status as PlatformShop["subscriptionStatus"],
       trialDaysLeft: Math.round((new Date(String(r.trial_ends_at)).getTime() - new Date(today).getTime()) / 86_400_000),
-      users: Number(r.users), products: Number(r.products), sales30d: Number(r.sales_30d), lastSaleAt: r.last_sale_at ? String(r.last_sale_at) : null, createdAt: String(r.created_at),
+      users: Number(r.users), products: Number(r.products), sales30d: Number(r.sales_30d), voided30d: Number(r.voided_30d ?? 0), lastSaleAt: r.last_sale_at ? String(r.last_sale_at) : null, createdAt: String(r.created_at),
     })),
     // Pending first (they need a decision), then newest first.
     payments: (pays.data as Record<string, unknown>[])
@@ -168,7 +168,7 @@ export default function ConsolePage() {
                   </Td>
                   <Td className="tabular">{s.users}</Td>
                   <Td className="tabular">{s.products}</Td>
-                  <Td className="tabular">{s.sales30d}</Td>
+                  <Td className="tabular">{saleCount(s.sales30d, s.voided30d)}</Td>
                   <Td>{s.lastSaleAt ? dateTime(s.lastSaleAt) : "Never"}</Td>
                   <Td>{harareDate(s.createdAt)}</Td>
                 </tr>

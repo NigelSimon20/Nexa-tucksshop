@@ -128,3 +128,8 @@ export const REJECT_REASONS = {
   duplicate: "This payment was already used",
   other: "Other",
 } as const;
+
+/** BUG-19/31: counts never include voided sales; voided ones are named beside them ("34 sales · 1 voided"). */
+export function saleCount(completed: number, voided = 0): string {
+  return `${completed} sale${completed === 1 ? "" : "s"}${voided ? ` · ${voided} voided` : ""}`;
+}

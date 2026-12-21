@@ -373,7 +373,9 @@ export interface PlatformShop {
   trialDaysLeft: number;
   users: number;
   products: number;
+  /** Completed sales only (BUG-19/31). */
   sales30d: number;
+  voided30d: number;
   lastSaleAt: string | null;
   createdAt: string;
 }

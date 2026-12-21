@@ -204,6 +204,21 @@ describe("BUG-29 and BUG-30: console decisions are recorded, reasoned and revers
   });
 });
 
+describe("BUG-19/31: the console counts completed sales only", () => {
+  it("Sales (30d) leaves out voided sales and reports them separately", async () => {
+    const s = await makeShop();
+    const admin = await platformAdmin(s);
+    const p = await addProduct(s, "Bread", 100, 80, 10);
+    const a = await call<{ id: string }>(s.owner, "complete_sale", { p: saleInput([[p, 1]], [{ method_id: s.method["cash-usd"]!, amount_minor: 100 }]) });
+    await call(s.owner, "complete_sale", { p: saleInput([[p, 1]], [{ method_id: s.method["cash-usd"]!, amount_minor: 100 }]) });
+    await call(s.owner, "void_sale", { p_id: a.id, p_reason: "Wrong item" });
+    const { data, error } = await admin.client.rpc("platform_shops");
+    if (error) throw error;
+    const row = (data as { id: string; sales_30d: number; voided_30d: number }[]).find((r) => r.id === s.shopId);
+    expect(row).toMatchObject({ sales_30d: 1, voided_30d: 1 });
+  });
+});
+
 describe("SEC-8: audit log", () => {
   it("records voids, price changes, the rate, staff changes, payments and settings, with who did them", async () => {
     const s = await makeShop();

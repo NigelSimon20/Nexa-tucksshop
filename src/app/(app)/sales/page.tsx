@@ -6,7 +6,7 @@ import { CashierSelect, PeriodPicker } from "@/components/PeriodPicker";
 import { Badge, Card, Empty, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { can, useShop } from "@/lib/data/store";
 import { userName } from "@/lib/data/selectors";
-import { addDays, dateTime, harareDate, inRange, money, periodRange, type Period } from "@/lib/format";
+import { addDays, dateTime, harareDate, inRange, money, periodRange, saleCount, type Period } from "@/lib/format";
 
 export default function SalesPage() {
   const { db, me } = useShop();
@@ -23,11 +23,12 @@ export default function SalesPage() {
     .filter((s) => !method || (method === "credit" ? s.creditMinor > 0 : s.payments.some((p) => p.methodId === method)))
     .filter((s) => !q || s.number.toLowerCase().includes(q.toLowerCase()) || s.payments.some((p) => p.reference?.toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => b.at.localeCompare(a.at));
-  const total = sales.filter((s) => s.status === "completed").reduce((a, s) => a + s.totalMinor, 0);
+  const completed = sales.filter((s) => s.status === "completed");
+  const total = completed.reduce((a, s) => a + s.totalMinor, 0);
 
   return (
     <div>
-      <PageHeader title="Sales" subtitle={`${sales.length} sales · ${money(total)} (voided sales not counted)`} />
+      <PageHeader title="Sales" subtitle={`${saleCount(completed.length, sales.length - completed.length)} · ${money(total)} (voided sales not counted)`} />
       <div className="mb-4 flex flex-wrap gap-2">
         <PeriodPicker period={period} setPeriod={setPeriod} custom={custom} setCustom={setCustom} />
         {can(me?.role, "manage") && <CashierSelect db={db} value={cashier} onChange={setCashier} />}
