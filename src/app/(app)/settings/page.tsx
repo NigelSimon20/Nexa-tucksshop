@@ -20,7 +20,7 @@ export default function SettingsPage() {
     <div className="max-w-3xl space-y-5">
       <PageHeader title="Settings" subtitle={`Shop code: ${db.shop.code}`} />
 
-      <Card title="Exchange rate (USD → ZiG)">
+      <Card id="rate" title="Exchange rate (USD → ZiG)">
         {current && (
           <p className="text-sm text-slate-700">
             Today&apos;s rate: <strong>1 USD = {current.rate} ZiG</strong>, set {dateTime(current.at)} by {current.setBy}.
@@ -75,6 +75,19 @@ export default function SettingsPage() {
           </Field>
           <p className="text-xs text-slate-500">Shelf prices always include any tax — the customer pays the price shown. Nexa Tuckshop is not yet certified for ZIMRA fiscalisation (FDMS).</p>
         </div>
+      </Card>
+
+      <Card id="methods" title="Payment methods">
+        <Table head={["Method", "Currency", "Reference"]}>
+          {db.paymentMethods.map((m) => (
+            <tr key={m.id}>
+              <Td className="font-medium">{m.name}</Td>
+              <Td>{m.currency === "ZWG" ? "ZiG" : (m.currency ?? "Sale currency")}</Td>
+              <Td>{m.requiresReference ? "Required (each reference once)" : "Not asked"}</Td>
+            </tr>
+          ))}
+        </Table>
+        <p className="mt-2 text-xs text-slate-500">These are the methods the till offers. Adding or switching off a method is not available yet.</p>
       </Card>
 
       <Card title="Till and receipts">

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { SearchKeyed } from "@/components/SearchKeyed";
 import { useState } from "react";
 import { CashierSelect, PeriodPicker } from "@/components/PeriodPicker";
 import { Badge, Card, Empty, Input, PageHeader, Select, Table, Td } from "@/components/ui";
@@ -9,8 +10,12 @@ import { userName } from "@/lib/data/selectors";
 import { addDays, dateTime, harareDate, inRange, money, periodRange, saleCount, type Period } from "@/lib/format";
 
 export default function SalesPage() {
+  return <SearchKeyed>{(q) => <Sales initialPeriod={q.get("period") === "today" ? "today" : "week"} />}</SearchKeyed>;
+}
+
+function Sales({ initialPeriod }: { initialPeriod: Period }) {
   const { db, me } = useShop();
-  const [period, setPeriod] = useState<Period>("week");
+  const [period, setPeriod] = useState<Period>(initialPeriod);
   const [custom, setCustom] = useState({ from: addDays(harareDate(), -6), to: harareDate() });
   const [cashier, setCashier] = useState(me?.role === "cashier" ? me.id : "");
   const [method, setMethod] = useState("");

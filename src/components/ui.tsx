@@ -38,9 +38,9 @@ export function Button({
   );
 }
 
-export function Card({ title, action, children, className, bodyClassName }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string }) {
+export function Card({ title, action, children, className, bodyClassName, id }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string; id?: string }) {
   return (
-    <section className={cn("rounded-xl border border-slate-200 bg-white shadow-sm", className)}>
+    <section id={id} className={cn("scroll-mt-24 rounded-xl border border-slate-200 bg-white shadow-sm", className)}>
       {(title || action) && (
         <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
           <h2 className="text-sm font-semibold text-navy-900">{title}</h2>

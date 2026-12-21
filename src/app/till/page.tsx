@@ -2,8 +2,8 @@
 
 import { syncStatus } from "@/lib/domain/sync";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { FullScreenSpinner } from "@/components/Shell";
 import { Icons } from "@/components/icons";
 import { Button, ErrorText, Input, Modal } from "@/components/ui";
@@ -17,7 +17,17 @@ import { addDays, cn, dateTime, harareDate, money, parseMoney } from "@/lib/form
 import type { Sale } from "@/lib/types";
 
 export default function TillPage() {
+  return (
+    <Suspense>
+      <Till />
+    </Suspense>
+  );
+}
+
+function Till() {
   const store = useStore();
+  // /till?held=1 (the sidebar's "Held sales") opens the held sales list.
+  const heldFromUrl = useSearchParams().get("held") === "1";
   const { ready, db, me, session } = store;
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -28,7 +38,13 @@ export default function TillPage() {
   const [paying, setPaying] = useState(false);
   const [done, setDone] = useState<(Sale & { pending?: boolean }) | null>(null);
   const [pickCustomer, setPickCustomer] = useState(false);
-  const [showHeld, setShowHeld] = useState(false);
+  const [showHeldState, setShowHeld] = useState(false);
+  const [heldUrlClosed, setHeldUrlClosed] = useState(false);
+  const showHeld = showHeldState || (heldFromUrl && !heldUrlClosed);
+  const closeHeld = () => {
+    setShowHeld(false);
+    setHeldUrlClosed(true);
+  };
   const [showShift, setShowShift] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -438,7 +454,7 @@ export default function TillPage() {
         </p>
       </Modal>
 
-      <Modal open={showHeld} onClose={() => setShowHeld(false)} title="Held sales">
+      <Modal open={showHeld} onClose={closeHeld} title="Held sales">
         {!db.held.length ? (
           <p className="text-slate-500">No sales are on hold.</p>
         ) : (
@@ -455,7 +471,7 @@ export default function TillPage() {
                     if (cart.length && !confirm("Replace the current sale with this held sale?")) return;
                     void store.takeHeld(h.id).then((lines) => {
                       setCart(lines);
-                      setShowHeld(false);
+                      closeHeld();
                     }, (e: Error) => alert(e.message));
                   }}
                 >

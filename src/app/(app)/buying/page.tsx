@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchKeyed } from "@/components/SearchKeyed";
 import Link from "next/link";
 import { useState } from "react";
 import { Badge, Button, Card, Checkbox, Empty, ErrorText, Field, Input, Modal, PageHeader, Segmented, Select, Table, Td, attempt, useErrorAbout } from "@/components/ui";
@@ -15,10 +16,16 @@ const TABS = [
   ["orders", "Reorder list"],
 ] as const;
 
+type Tab = (typeof TABS)[number][0];
+
 export default function BuyingPage() {
+  return <SearchKeyed>{(q) => <Buying initialTab={TABS.some(([k]) => k === q.get("tab")) ? (q.get("tab") as Tab) : "received"} receive={q.get("receive") === "1"} />}</SearchKeyed>;
+}
+
+function Buying({ initialTab, receive }: { initialTab: Tab; receive: boolean }) {
   const { db, paySupplier } = useShop();
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>("received");
-  const [receiving, setReceiving] = useState<string[] | null>(null);
+  const [tab, setTab] = useState<Tab>(initialTab);
+  const [receiving, setReceiving] = useState<string[] | null>(receive ? [] : null);
   const [editing, setEditing] = useState<Supplier | "new" | null>(null);
   const [paying, setPaying] = useState<Supplier | null>(null);
   const [returning, setReturning] = useState(false);

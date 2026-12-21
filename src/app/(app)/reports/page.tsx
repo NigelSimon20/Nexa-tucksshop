@@ -1,7 +1,7 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
-import { Suspense, useState, type ReactNode } from "react";
+import { SearchKeyed } from "@/components/SearchKeyed";
+import { useState, type ReactNode } from "react";
 import { CashierSelect } from "@/components/PeriodPicker";
 import { Button, Card, Empty, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
@@ -179,10 +179,9 @@ function build(db: DB, key: string, range: { from: string; to: string }, cashier
   }
 }
 
-function ReportsInner() {
+function ReportsInner({ initial }: { initial: string }) {
   const { db } = useShop();
-  const params = useSearchParams();
-  const [key, setKey] = useState(params.get("r") ?? "pl");
+  const [key, setKey] = useState(REPORTS.some(([k]) => k === initial) ? initial : "pl");
   const [period, setPeriod] = useState<Period>("30d");
   const [custom, setCustom] = useState({ from: addDays(harareDate(), -6), to: harareDate() });
   const [cashier, setCashier] = useState("");
@@ -266,8 +265,6 @@ function ReportsInner() {
 
 export default function ReportsPage() {
   return (
-    <Suspense>
-      <ReportsInner />
-    </Suspense>
+    <SearchKeyed>{(q) => <ReportsInner initial={q.get("r") ?? "pl"} />}</SearchKeyed>
   );
 }
