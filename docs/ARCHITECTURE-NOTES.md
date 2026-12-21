@@ -189,3 +189,62 @@ It can be run again without adding anything. The migration runs it for every sho
 **Limits:**
 - Debt payments imported from the browser-only app have no method, so they add no cash movement.
 - Cash on hand counts movements only, not shift floats.
+
+## Phase 3 notes (controls)
+
+Migrations `…14` to `…21`. Every rule is enforced in Postgres; the screens only show it.
+
+- **Shifts (BUG-09).**
+  - Each cashier can have one open shift (`shifts_one_open`).
+  - The cash-up is blind: `close_shift` returns the expected amounts only after the count is in.
+  - A matching count closes the shift. A difference leaves it `counted` until the cashier gives a reason (`explain_shift`) and an owner or manager approves it (`approve_shift`).
+  - Approval posts `over_short` cash movements, which appear on the P&L as "Cash over/short".
+  - New shops require a shift (`requireShift: true`); the demo seed keeps it off.
+  - A cashier can't approve their own shift. The exception is an owner with no other owner or manager.
+- **Stock takes (BUG-25).**
+  - Anyone can `submit_stock_take`; "expected" is the stock at submission.
+  - `approve_stock_take` posts counted − expected as `count` movements at average cost.
+  - Rejecting needs a note. Cashiers see their own takes at `/count`.
+- **Voids (BUG-26).** Owners and managers can void any sale. Cashiers can void only their own, within 5 minutes. A reason of at least 3 characters is required. Who and when are shown on the receipt.
+- **Expense photos (BUG-27).** Photos go to the private bucket `expense-photos` as `<shop>/<expense>.jpg`, shrunk to JPEG in the browser. Storage policies limit them to the shop's own members.
+- **Console (BUG-29/30).**
+  - `decide_subscription_payment` takes a reason (reference not found, amount wrong, duplicate, other + note) and tells the shop why.
+  - `reverse_subscription_payment` takes the months off again.
+  - Both write `audit_log`.
+- **Audit log (SEC-8).** Triggers write the log, so no route can skip it. The log is append-only; a trigger refuses UPDATE.
+- **Returns.**
+  - `return_sale` refunds part of a sale, valued after the sale's discount, in cash or to the customer's account.
+  - Stock goes back at the sale's cost.
+  - `return_to_supplier` sends stock back at average cost against the supplier's balance.
+  - `cash_drawer` records floats, drops and petty cash with a note. These are transfers, not P&L.
+
+## Phase 4 notes (till usability)
+
+- `src/lib/domain/payments.ts` (`checkPayments`) validates each payment line as it is typed.
+- `useErrorAbout(deps)` in `ui.tsx` clears a form's error when its inputs change.
+- `scanLookup` in `actions.ts` drives the scan box.
+- `Modal` has `dismissable` and `ignoreClicksMs` (receipt: Esc or New sale only, taps ignored for 400 ms).
+- `src/lib/domain/pricing.ts` gives the below-cost warning.
+- `src/lib/domain/sync.ts` gives the one sync wording used by the till and the status strip.
+- `<Table>` labels each cell with its column name. Under 640 px, the CSS in `globals.css` (`.rtable`) shows rows as cards.
+- `e2e/a11y.spec.ts` fails on any visible control without an accessible name.
+
+## Phase 5 notes (reports and polish)
+
+- **CSV (BUG-22/23).** Reports keep amounts as `{ minor, currency }` cells until shown. `toCsv` writes them as plain numbers with the currency in the header, guards text that looks like a formula, and `downloadCsv` adds a BOM.
+- **Void counts (BUG-19/31).** `saleCount()` gives the "34 sales · 1 voided" wording. `platform_shops()` counts completed sales and returns `voided_30d` (migration `…22`).
+- **Stock alerts (BUG-28).** The trigger `products_stock_alert` (migration `…23`) keeps one open alert per product, linked by `notifications.product_id`. It is updated while stock is at or below the reorder level and resolved (`resolved_at`) above it. The old `_stock_alert` calls are now no-ops. The offline sale mirrors this with `syncStockAlert`.
+- **Navigation.**
+  - The sidebar groups are `NAV_GROUPS` in `Shell.tsx`.
+  - Section links use the URL (`?r=`, `?tab=`, `?receive=1`, `?held=1`, `#rate`, `#methods`). `SearchKeyed` restarts a page when its query changes.
+  - Cashiers get `CASHIER_BAR` and no sidebar.
+  - `StatusStrip` sits above every page.
+
+## Phase 6 notes (release)
+
+- `docs/RELEASE-NOTES.md` lists every finding with its commit and how it was verified.
+- `npm run check:backup -- <source-url> <empty-target-url>` (`scripts/backup-restore-check.sh`) does three things:
+  - takes a backup: the public schema and data, plus auth and storage rows;
+  - restores it into an empty database;
+  - compares row counts and money/stock checksums, then runs the ledger check on the copy.
+- Expense photo files are not in Postgres: copy the storage bucket separately.
