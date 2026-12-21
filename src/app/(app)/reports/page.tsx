@@ -6,10 +6,10 @@ import { CashierSelect } from "@/components/PeriodPicker";
 import { Button, Card, Empty, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
 import { byMethod, completedSales, dailySeries, productStats, slowMovers, userName } from "@/lib/data/selectors";
-import { downloadCsv } from "@/lib/csv";
+import { downloadCsv, isMoneyCell, isPctCell, type CsvCell, type MoneyCell, type PctCell } from "@/lib/csv";
 import { profitForPeriod, type LossLine } from "@/lib/domain/profit";
 import { addDays, harareDate, money, PERIODS, periodRange, pct, type Period } from "@/lib/format";
-import type { DB } from "@/lib/types";
+import type { Currency, DB } from "@/lib/types";
 
 
 const LOSS_LABEL: Record<LossLine["reason"], string> = {
@@ -20,7 +20,11 @@ const LOSS_LABEL: Record<LossLine["reason"], string> = {
   count: "stock-take differences",
 };
 
-type Cell = string | number;
+type Cell = CsvCell;
+// Amounts and percentages stay numbers until shown: on screen as US$1,234.50, in the CSV as 1234.50 (BUG-22).
+const m = (minor: number, currency: Currency = "USD"): MoneyCell => ({ minor, currency });
+const pc = (n: number): PctCell => ({ pct: n });
+const show = (c: Cell): ReactNode => (isMoneyCell(c) ? money(c.minor, c.currency) : isPctCell(c) ? pct(c.pct) : c);
 type Row = { cells: Cell[]; bold?: boolean; negative?: boolean };
 type Report = { title: string; columns: string[]; rows: Row[]; notes?: string[]; dated?: boolean };
 
@@ -48,14 +52,14 @@ function build(db: DB, key: string, range: { from: string; to: string }, cashier
         title: "Sales by day",
         dated: true,
         columns: ["Day", "Sales", "Revenue"],
-        rows: dailySeries(sales, range).map((d) => ({ cells: [d.day, sales.filter((s) => harareDate(s.at) === d.day).length, money(d.total)] })),
+        rows: dailySeries(sales, range).map((d) => ({ cells: [d.day, sales.filter((s) => harareDate(s.at) === d.day).length, m(d.total)] })),
       };
     case "product":
       return {
         title: "Sales by product",
         dated: true,
         columns: ["Product", "Qty sold", "Revenue", "Cost", "Profit", "Margin"],
-        rows: stats.sort((a, b) => b.revenue - a.revenue).map((r) => ({ cells: [r.name, r.qty, money(r.revenue), money(r.cost), money(r.profit), pct(r.margin)] })),
+        rows: stats.sort((a, b) => b.revenue - a.revenue).map((r) => ({ cells: [r.name, r.qty, m(r.revenue), m(r.cost), m(r.profit), pc(r.margin)] })),
       };
     case "category": {
       const map = new Map<string, { qty: number; revenue: number; cost: number }>();
@@ -71,7 +75,7 @@ function build(db: DB, key: string, range: { from: string; to: string }, cashier
         title: "Sales by category",
         dated: true,
         columns: ["Category", "Qty sold", "Revenue", "Profit"],
-        rows: [...map].sort((a, b) => b[1].revenue - a[1].revenue).map(([c, m]) => ({ cells: [c, m.qty, money(m.revenue), money(m.revenue - m.cost)] })),
+        rows: [...map].sort((a, b) => b[1].revenue - a[1].revenue).map(([c, t]) => ({ cells: [c, t.qty, m(t.revenue), m(t.revenue - t.cost)] })),
       };
     }
     case "cashier":
@@ -82,15 +86,15 @@ function build(db: DB, key: string, range: { from: string; to: string }, cashier
         rows: db.users.map((u) => {
           const mine = sales.filter((s) => s.cashierId === u.id);
           const voided = db.sales.filter((s) => s.cashierId === u.id && s.status === "voided" && harareDate(s.at) >= range.from && harareDate(s.at) <= range.to).length;
-          return { cells: [u.fullName, mine.length, money(mine.reduce((a, s) => a + s.totalMinor, 0)), voided] };
+          return { cells: [u.fullName, mine.length, m(mine.reduce((a, s) => a + s.totalMinor, 0)), voided] };
         }),
       };
     case "method":
       return {
         title: "Money received by method",
         dated: true,
-        columns: ["Method", "Payments", "Amount"],
-        rows: byMethod(sales).map((r) => ({ cells: [r.label, r.count, money(r.amount, r.currency)], negative: r.amount < 0 })),
+        columns: ["Method", "Currency", "Payments", "Amount"],
+        rows: byMethod(sales).map((r) => ({ cells: [r.label, r.currency === "ZWG" ? "ZiG" : r.currency, r.count, m(r.amount, r.currency)], negative: r.amount < 0 })),
         notes: ["Currencies are never added together."],
       };
     case "expenses": {
@@ -104,7 +108,7 @@ function build(db: DB, key: string, range: { from: string; to: string }, cashier
         columns: ["Category", "Currency", "Amount"],
         rows: [...map].map(([k, v]) => {
           const [cat, cur] = k.split("|") as [string, "USD" | "ZWG"];
-          return { cells: [cat, cur === "ZWG" ? "ZiG" : cur, money(v, cur)] };
+          return { cells: [cat, cur === "ZWG" ? "ZiG" : cur, m(v, cur)] };
         }),
       };
     }
@@ -113,10 +117,10 @@ function build(db: DB, key: string, range: { from: string; to: string }, cashier
         title: "Stock valuation",
         columns: ["Product", "In stock", "Avg cost", "Value at cost", "Value at price"],
         rows: [
-          ...db.products.map((p) => ({ cells: [p.name, p.stock, money(p.avgCostMinor), money(Math.max(0, p.stock) * p.avgCostMinor), money(Math.max(0, p.stock) * p.priceMinor)] })),
+          ...db.products.map((p) => ({ cells: [p.name, p.stock, m(p.avgCostMinor), m(Math.max(0, p.stock) * p.avgCostMinor), m(Math.max(0, p.stock) * p.priceMinor)] })),
           {
             bold: true,
-            cells: ["Total", "", "", money(db.products.reduce((s, p) => s + Math.max(0, p.stock) * p.avgCostMinor, 0)), money(db.products.reduce((s, p) => s + Math.max(0, p.stock) * p.priceMinor, 0))],
+            cells: ["Total", "", "", m(db.products.reduce((s, p) => s + Math.max(0, p.stock) * p.avgCostMinor, 0)), m(db.products.reduce((s, p) => s + Math.max(0, p.stock) * p.priceMinor, 0))],
           },
         ],
       };
@@ -124,7 +128,7 @@ function build(db: DB, key: string, range: { from: string; to: string }, cashier
       return {
         title: "Slow-moving stock (last 30 days)",
         columns: ["Product", "In stock", "Sold in 30 days", "Money tied up"],
-        rows: slowMovers(db).map((r) => ({ cells: [r.product.name, r.product.stock, r.sold, money(r.tiedUp)] })),
+        rows: slowMovers(db).map((r) => ({ cells: [r.product.name, r.product.stock, r.sold, m(r.tiedUp)] })),
       };
     case "reorder":
       return {
@@ -136,13 +140,13 @@ function build(db: DB, key: string, range: { from: string; to: string }, cashier
       return {
         title: "Customers who owe",
         columns: ["Customer", "Phone", "Owes", "Credit limit"],
-        rows: db.customers.filter((c) => c.balanceMinor > 0).map((c) => ({ cells: [c.name, c.phone, money(c.balanceMinor), money(c.creditLimitMinor)] })),
+        rows: db.customers.filter((c) => c.balanceMinor > 0).map((c) => ({ cells: [c.name, c.phone, m(c.balanceMinor), m(c.creditLimitMinor)] })),
       };
     case "creditors":
       return {
         title: "Supplier balances",
         columns: ["Supplier", "Phone", "You owe"],
-        rows: db.suppliers.map((s) => ({ cells: [s.name, s.phone, money(s.balanceMinor)] })),
+        rows: db.suppliers.map((s) => ({ cells: [s.name, s.phone, m(s.balanceMinor)] })),
       };
     default: {
       const pl = profitForPeriod(db, range, cashier || undefined);
@@ -152,18 +156,18 @@ function build(db: DB, key: string, range: { from: string; to: string }, cashier
         dated: true,
         columns: ["Item", "Amount"],
         rows: [
-          { cells: ["Sales revenue (after discounts and voids)", money(s.revenue)], bold: true },
-          { cells: ["Cost of goods sold", money(-s.cost)], negative: true },
+          { cells: ["Sales revenue (after discounts and voids)", m(s.revenue)], bold: true },
+          { cells: ["Cost of goods sold", m(-s.cost)], negative: true },
           ...(pl.returnsValue ? [
-            { cells: ["Returns (refunded to customers)", money(-pl.returnsValue)], negative: true },
-            { cells: ["Cost of goods returned to stock", money(pl.returnsCost)] },
+            { cells: ["Returns (refunded to customers)", m(-pl.returnsValue)], negative: true },
+            { cells: ["Cost of goods returned to stock", m(pl.returnsCost)] },
           ] : []),
-          { cells: ["Gross profit", money(pl.gross)], bold: true },
-          ...pl.expensesByCategory.map(([c, v]) => ({ cells: [`Expense: ${c}`, money(-v)], negative: true })),
-          ...pl.losses.map((l) => ({ cells: [`Stock loss: ${LOSS_LABEL[l.reason]}`, money(l.valueMinor)], negative: l.valueMinor < 0 })),
-          ...(pl.costCorrections ? [{ cells: ["Stock revaluation (cost corrections)", money(pl.costCorrections)], negative: pl.costCorrections < 0 }] : []),
-          ...(pl.cashOverShort ? [{ cells: ["Cash over/short (approved cash-ups)", money(pl.cashOverShort)], negative: pl.cashOverShort < 0 }] : []),
-          { cells: ["Net operating profit", money(pl.net)], bold: true },
+          { cells: ["Gross profit", m(pl.gross)], bold: true },
+          ...pl.expensesByCategory.map(([c, v]) => ({ cells: [`Expense: ${c}`, m(-v)], negative: true })),
+          ...pl.losses.map((l) => ({ cells: [`Stock loss: ${LOSS_LABEL[l.reason]}`, m(l.valueMinor)], negative: l.valueMinor < 0 })),
+          ...(pl.costCorrections ? [{ cells: ["Stock revaluation (cost corrections)", m(pl.costCorrections)], negative: pl.costCorrections < 0 }] : []),
+          ...(pl.cashOverShort ? [{ cells: ["Cash over/short (approved cash-ups)", m(pl.cashOverShort)], negative: pl.cashOverShort < 0 }] : []),
+          { cells: ["Net operating profit", m(pl.net)], bold: true },
         ],
         notes: [
           `${s.count} sales. Credit sales included in revenue: ${money(s.credit)}.`,
@@ -243,7 +247,7 @@ function ReportsInner() {
               <tr key={i} className={r.bold ? "font-semibold" : ""}>
                 {r.cells.map((c, j): ReactNode => (
                   <Td key={j} className={j === 0 ? "" : `text-right tabular ${r.negative && j === r.cells.length - 1 ? "text-red-600" : ""}`}>
-                    {c}
+                    {show(c)}
                   </Td>
                 ))}
               </tr>

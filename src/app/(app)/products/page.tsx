@@ -6,7 +6,7 @@ import { belowCostWarning } from "@/lib/domain/pricing";
 import { Button, Card, Checkbox, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, StockBadge, Table, Td, attempt, useErrorAbout } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
 import { stockStatus, userName } from "@/lib/data/selectors";
-import { downloadCsv, parseCsv } from "@/lib/csv";
+import { downloadCsv, parseCsv, unguardCell } from "@/lib/csv";
 import { dateTime, money, parseMoney } from "@/lib/format";
 import type { Product } from "@/lib/types";
 
@@ -26,14 +26,16 @@ export default function ProductsPage() {
   const exportCsv = () =>
     downloadCsv("products.csv", [
       ["sku", "barcode", "name", "category", "price", "avg_cost", "stock", "reorder_at", "favourite"],
-      ...db.products.map((p) => [p.sku, p.barcode, p.name, p.category, (p.priceMinor / 100).toFixed(2), (p.avgCostMinor / 100).toFixed(2), p.stock, p.reorderAt, p.favourite ? "yes" : "no"]),
+      ...db.products.map((p) => [p.sku, p.barcode, p.name, p.category, { minor: p.priceMinor, currency: "USD" as const }, { minor: p.avgCostMinor, currency: "USD" as const }, p.stock, p.reorderAt, p.favourite ? "yes" : "no"]),
     ]);
 
   const importCsv = async (f: File) => {
-    const rows = parseCsv(await f.text());
+    // Cells we guarded against formulas on export (BUG-23) read back as typed.
+    const rows = parseCsv(await f.text()).map((r) => r.map(unguardCell));
     const [head, ...body] = rows;
     if (!head) return setImportMsg("The file is empty.");
-    const col = (n: string) => head.findIndex((h) => h.trim().toLowerCase() === n);
+    // "price (USD)" as exported (BUG-22) and plain "price" both match.
+    const col = (n: string) => head.findIndex((h) => h.trim().toLowerCase().replace(/\s*\((usd|%)\)$/, "") === n);
     const [iName, iCat, iPrice, iCost, iBarcode, iReorder] = ["name", "category", "price", "avg_cost", "barcode", "reorder_at"].map(col);
     if (iName! < 0 || iPrice! < 0) return setImportMsg('The first row must include at least "name" and "price" columns.');
     let added = 0;
