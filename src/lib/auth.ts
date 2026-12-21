@@ -37,6 +37,7 @@ export const ROUTE_ROLES: [prefix: string, roles: ("owner" | "manager" | "cashie
   ["/buying", ["owner", "manager"]],
   ["/expenses", ["owner", "manager"]],
   ["/reports", ["owner", "manager"]],
+  ["/audit", ["owner", "manager"]],
   ["/subscription", ["owner"]],
   ["/staff", ["owner"]],
   ["/settings", ["owner"]],

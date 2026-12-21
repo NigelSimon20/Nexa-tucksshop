@@ -353,6 +353,18 @@ export interface PlatformShop {
   createdAt: string;
 }
 
+/** One line of the audit trail (SEC-8): who did what, with the row before and after. */
+export interface AuditEntry {
+  id: string;
+  at: string;
+  userId: string | null;
+  action: string;
+  entity: string;
+  entityId: string | null;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+}
+
 export interface DB {
   version: number;
   shop: Shop;
@@ -381,5 +393,7 @@ export interface DB {
   settings: Settings;
   held: HeldCart[];
   platformShops: PlatformShop[];
+  /** Managers and owners only; the latest 500. */
+  audit: AuditEntry[];
   counters: Record<string, number>;
 }

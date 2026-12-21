@@ -31,7 +31,7 @@ test("there is no built-in admin shortcut", async ({ page }) => {
 
 test("a cashier is refused every owner and manager page with HTTP 403", async ({ page }) => {
   await signIn(page, "tatenda");
-  for (const path of ["/dashboard", "/products", "/stock", "/buying", "/expenses", "/reports", "/subscription", "/staff", "/settings", "/console"]) {
+  for (const path of ["/dashboard", "/products", "/stock", "/buying", "/expenses", "/reports", "/audit", "/subscription", "/staff", "/settings", "/console"]) {
     const res = await page.goto(path);
     if (path === "/console") {
       // Not a platform admin: sent to the console's own sign-in.

@@ -8,9 +8,9 @@ import type { Currency, DB, PaymentKind, Role, Sale, Shop, User } from "../types
 /** Groups of tables that are reloaded together when Realtime says a topic changed. */
 export type Topic =
   | "shop" | "staff" | "products" | "sales" | "customers" | "notifications" | "stock" | "buying"
-  | "expenses" | "shifts" | "rates" | "held" | "subscription" | "cash";
+  | "expenses" | "shifts" | "rates" | "held" | "subscription" | "cash" | "audit";
 
-export const ALL_TOPICS: Topic[] = ["shop", "staff", "products", "sales", "customers", "notifications", "stock", "buying", "expenses", "shifts", "rates", "held", "subscription", "cash"];
+export const ALL_TOPICS: Topic[] = ["shop", "staff", "products", "sales", "customers", "notifications", "stock", "buying", "expenses", "shifts", "rates", "held", "subscription", "cash", "audit"];
 
 type Row = Record<string, unknown>;
 const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
@@ -227,6 +227,18 @@ async function loadSubscription(sb: SupabaseClient): Promise<Pick<DB, "subscript
   return { subscriptionPayments: rows.map(subscriptionPaymentFromRow) };
 }
 
+/** The latest 500 audit entries (RLS: managers and owners of the shop). */
+async function loadAudit(sb: SupabaseClient, shopId: string): Promise<Pick<DB, "audit">> {
+  const { data, error } = await sb.from("audit_log").select("*").eq("shop_id", shopId).order("at", { ascending: false }).limit(500);
+  if (error) throw new Error(`audit_log: ${error.message}`);
+  return {
+    audit: (data as Row[]).map((r) => ({
+      id: s(r.id), at: s(r.at), userId: r.user_id ? s(r.user_id) : null, action: s(r.action), entity: s(r.entity), entityId: r.entity_id ? s(r.entity_id) : null,
+      before: (r.before as Record<string, unknown>) ?? null, after: (r.after as Record<string, unknown>) ?? null,
+    })),
+  };
+}
+
 const LOADERS: Record<Topic, (sb: SupabaseClient, shopId: string) => Promise<Partial<DB>>> = {
   cash: loadCash,
   shop: loadShop,
@@ -242,12 +254,13 @@ const LOADERS: Record<Topic, (sb: SupabaseClient, shopId: string) => Promise<Par
   rates: loadRates,
   held: loadHeld,
   subscription: loadSubscription,
+  audit: loadAudit,
 };
 
 export const EMPTY_DB: Omit<DB, "shop" | "settings"> = {
   version: 0, users: [], products: [], categories: [], customers: [], customerLedger: [], suppliers: [], supplierLedger: [], receipts: [],
   paymentMethods: [], sales: [], expenses: [], expenseCategories: [], shifts: [], movements: [], cashMovements: [], adjustments: [], costCorrections: [], priceHistory: [],
-  stockTakes: [], rates: [], notifications: [], subscriptionPayments: [], held: [], platformShops: [], counters: {},
+  stockTakes: [], rates: [], notifications: [], subscriptionPayments: [], held: [], platformShops: [], audit: [], counters: {},
 };
 
 /** Load the given topics (all of them by default). Returns only the parts that were loaded. */

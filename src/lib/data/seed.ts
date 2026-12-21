@@ -308,6 +308,7 @@ export function createSeed(now = new Date()): DB {
     ],
     settings: { receiptWidth: "58", maxDiscountPct: 0, requireShift: false, receiptFooter: "", vatRegistered: false, tin: "" },
     held: [],
+    audit: [],
     platformShops: [
       { id: "shop-2", name: "Tariro Mini Mart", code: "tariro-mini-mart-nbor", phone: "0774 000 111", subscriptionStatus: "trial", trialDaysLeft: 30, users: 1, products: 0, sales30d: 0, lastSaleAt: null, createdAt: harareToIso(addDays(today, -3), 9, 0) },
       { id: "shop-3", name: "Sekuru Banda General Dealer", code: "sekuru-banda-general-dea-nc6z", phone: "0774 000 112", subscriptionStatus: "trial", trialDaysLeft: 28, users: 1, products: 0, sales30d: 0, lastSaleAt: null, createdAt: harareToIso(addDays(today, -2), 9, 0) },

@@ -21,6 +21,7 @@ const NAV: NavItem[] = [
   { href: "/cash", label: "Cash", icon: "cash" },
   { href: "/expenses", label: "Expenses", icon: "file", need: "manage" },
   { href: "/reports", label: "Reports", icon: "bars", need: "manage" },
+  { href: "/audit", label: "Audit log", icon: "file", need: "manage" },
   { href: "/subscription", label: "Subscription", icon: "card", need: "owner" },
   { href: "/staff", label: "Staff", icon: "staff", need: "owner" },
   { href: "/settings", label: "Settings", icon: "cog", need: "owner" },

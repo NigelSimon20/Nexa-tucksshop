@@ -54,7 +54,8 @@ export async function POST(req: Request) {
 
     if (b.action === "update") {
       const t = await target();
-      const patch: Record<string, unknown> = {};
+      // updated_by tells the audit log who made the change (this route uses the service role).
+      const patch: Record<string, unknown> = { updated_by: me.user_id };
       if (b.role !== undefined) {
         if (!ROLES.includes(b.role)) throw new HttpError(400, "Choose a role");
         patch.role = b.role;
@@ -78,7 +79,7 @@ export async function POST(req: Request) {
       const password = tempPassword();
       const { error } = await admin.auth.admin.updateUserById(t.user_id, { password });
       if (error) throw new HttpError(400, error.message);
-      await admin.from("memberships").update({ must_change_password: true }).eq("id", t.id);
+      await admin.from("memberships").update({ must_change_password: true, updated_by: me.user_id }).eq("id", t.id);
       return json({ tempPassword: password });
     }
 

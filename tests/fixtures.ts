@@ -56,6 +56,7 @@ export function makeDb(over: Partial<DB> = {}): DB {
     settings: { receiptWidth: "58", maxDiscountPct: 0, requireShift: false, receiptFooter: "", vatRegistered: false, tin: "" },
     held: [],
     platformShops: [],
+    audit: [],
     counters: {},
     ...over,
   };

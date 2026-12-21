@@ -203,3 +203,40 @@ describe("BUG-29 and BUG-30: console decisions are recorded, reasoned and revers
     await expect(call(s.owner, "reverse_subscription_payment", { p_id: crypto.randomUUID(), p_reason: "x" })).rejects.toMatchObject({ code: "42501" });
   });
 });
+
+describe("SEC-8: audit log", () => {
+  it("records voids, price changes, the rate, staff changes, payments and settings, with who did them", async () => {
+    const s = await makeShop();
+    const bread = await addProduct(s, "Bread", 100, 80, 10);
+    const sale = await call<{ id: string }>(s.cashier, "complete_sale", { p: saleInput([[bread, 1]], [{ method_id: s.method["cash-usd"]!, amount_minor: 100 }]) });
+    await call(s.owner, "void_sale", { p_id: sale.id, p_reason: "Rang up twice" });
+    await call(s.owner, "save_product", { p: { id: bread, name: "Bread", category: "Groceries", price_minor: 120, reorder_at: 0 } });
+    await call(s.owner, "set_rate", { p_rate: 30 });
+    await call(s.owner, "save_settings", { p: { receiptWidth: "80" } });
+    const c = await s.admin.from("customers").insert({ shop_id: s.shopId, name: "Mai Ruvimbo", credit_limit_minor: 3000, balance_minor: 1000 }).select("id").single();
+    await call(s.cashier, "receive_customer_payment", { p: { customer_id: c.data!.id, method_id: s.method["cash-usd"], amount_minor: 500 } });
+    // The staff route uses the service role and says who acted through updated_by.
+    await s.admin.from("memberships").update({ role: "manager", updated_by: s.ownerId }).eq("user_id", s.cashierId);
+
+    const { data } = await s.admin.from("audit_log").select("action, user_id, before, after").eq("shop_id", s.shopId).order("at");
+    const by = (action: string) => data!.filter((r) => r.action === action).map((r) => r.user_id);
+    expect(by("sale.void")).toEqual([s.ownerId]);
+    expect(by("product.price")).toEqual([s.ownerId]);
+    expect(by("rate.set")).toEqual([s.ownerId, s.ownerId]); // shop creation, then 30
+    expect(by("shop.settings")).toEqual([s.ownerId]);
+    expect(by("customer.payment")).toEqual([s.cashierId]);
+    expect(by("staff.update")).toEqual([s.ownerId]);
+    const price = data!.find((r) => r.action === "product.price")!;
+    expect([price.before.price_minor, price.after.price_minor]).toEqual([100, 120]);
+  });
+
+  it("only managers and owners read it, and nobody can change it", async () => {
+    const s = await makeShop();
+    await call(s.owner, "set_rate", { p_rate: 30 });
+    expect((await s.cashier.from("audit_log").select("id")).data).toEqual([]);
+    expect((await s.owner.from("audit_log").select("id")).data!.length).toBeGreaterThan(0);
+    expect((await s.owner.from("audit_log").update({ action: "x" }).eq("shop_id", s.shopId)).error).toBeTruthy();
+    const { error } = await s.admin.from("audit_log").update({ action: "x" }).eq("shop_id", s.shopId);
+    expect(error?.message).toContain("cannot be changed");
+  });
+});
