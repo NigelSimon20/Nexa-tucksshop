@@ -64,6 +64,7 @@ export const PAYMENT_METHODS: PaymentMethod[] = [
   { id: "pm-bank", name: "Bank transfer", kind: "bank", currency: "USD", requiresReference: true },
 ];
 
+const UNDECIDED = { decidedAt: null, decidedByName: null, decisionReason: null, decisionNote: null, paidUntil: null, reversedAt: null, reversedByName: null, reverseReason: null };
 const SHIFT_HISTORY = { countedAt: null, differenceReason: null, approvedBy: null, approvedAt: null, approvalNote: null, overShortUsdMinor: 0 };
 
 export function createSeed(now = new Date()): DB {
@@ -301,9 +302,9 @@ export function createSeed(now = new Date()): DB {
     ],
     notifications,
     subscriptionPayments: [
-      { id: "sp-1", shopId: "shop-1", at: harareToIso(addDays(today, -1), 16, 23), method: "EcoCash", reference: "MP261215.0912.C48213", months: 1, currency: "USD", amountMinor: 500, status: "pending" },
-      { id: "sp-2", shopId: "shop-2", at: harareToIso(addDays(today, -3), 11, 2), method: "EcoCash", reference: "MP261213.1102.T90411", months: 12, currency: "USD", amountMinor: 5000, status: "pending" },
-      { id: "sp-3", shopId: "shop-3", at: harareToIso(addDays(today, -2), 9, 48), method: "Bank transfer", reference: "CBZ-88213", months: 1, currency: "USD", amountMinor: 500, status: "pending" },
+      { id: "sp-1", shopId: "shop-1", at: harareToIso(addDays(today, -1), 16, 23), method: "EcoCash", reference: "MP261215.0912.C48213", months: 1, currency: "USD", amountMinor: 500, status: "pending", ...UNDECIDED },
+      { id: "sp-2", shopId: "shop-2", at: harareToIso(addDays(today, -3), 11, 2), method: "EcoCash", reference: "MP261213.1102.T90411", months: 12, currency: "USD", amountMinor: 5000, status: "pending", ...UNDECIDED },
+      { id: "sp-3", shopId: "shop-3", at: harareToIso(addDays(today, -2), 9, 48), method: "Bank transfer", reference: "CBZ-88213", months: 1, currency: "USD", amountMinor: 500, status: "pending", ...UNDECIDED },
     ],
     settings: { receiptWidth: "58", maxDiscountPct: 0, requireShift: false, receiptFooter: "", vatRegistered: false, tin: "" },
     held: [],

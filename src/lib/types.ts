@@ -308,8 +308,19 @@ export interface SubscriptionPayment {
   months: number;
   currency: Currency;
   amountMinor: number;
-  status: "pending" | "confirmed" | "rejected";
+  status: "pending" | "confirmed" | "rejected" | "reversed";
+  /** BUG-29/30: who decided and when, why it was rejected, and any reversal. */
+  decidedAt: string | null;
+  decidedByName: string | null;
+  decisionReason: RejectReason | null;
+  decisionNote: string | null;
+  paidUntil: string | null;
+  reversedAt: string | null;
+  reversedByName: string | null;
+  reverseReason: string | null;
 }
+
+export type RejectReason = "reference_not_found" | "amount_wrong" | "duplicate" | "other";
 
 export interface Settings {
   receiptWidth: "58" | "80";

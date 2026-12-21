@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { staffEmail } from "@/lib/auth";
 import { profitForPeriod } from "@/lib/domain/profit";
 import { cashOnHand } from "@/lib/data/selectors";
+import { totp } from "../../e2e/helpers";
 import { PASSWORD, addProduct, call, loadDb, makeShop, saleInput, signedIn, type TestShop } from "./helpers";
 
 /** Add a manager to a test shop and sign them in. */
@@ -146,5 +147,59 @@ describe("BUG-27: expense photos", () => {
     expect((await s.cashier.storage.from("expense-photos").download(path)).error).toBeTruthy();
     expect((await other.owner.storage.from("expense-photos").download(path)).error).toBeTruthy();
     await s.admin.storage.from("expense-photos").remove([path]);
+  });
+});
+
+/** A platform admin signed in with their second factor (aal2), as the console requires. */
+async function platformAdmin(s: TestShop) {
+  const email = `admin-${crypto.randomUUID().slice(0, 6)}@nexa.test`;
+  const { data: u } = await s.admin.auth.admin.createUser({ email, password: PASSWORD, email_confirm: true });
+  await s.admin.from("platform_admins").insert({ user_id: u.user!.id, full_name: "Rudo Nexa" });
+  const c = await signedIn(email);
+  const { data: f, error } = await c.auth.mfa.enroll({ factorType: "totp" });
+  if (error) throw error;
+  const v = await c.auth.mfa.challengeAndVerify({ factorId: f.id, code: totp(f.totp.secret) });
+  if (v.error) throw v.error;
+  return { id: u.user!.id, client: c };
+}
+
+describe("BUG-29 and BUG-30: console decisions are recorded, reasoned and reversible", () => {
+  it("rejecting needs a reason; the shop is told why and sees it; it is audited", async () => {
+    const s = await makeShop();
+    const admin = await platformAdmin(s);
+    await call(s.owner, "submit_subscription_payment", { p: { method: "EcoCash", reference: "MP9", months: 1, currency: "USD", amount_minor: 500 } });
+    const { data: sp } = await s.admin.from("subscription_payments").select("id").eq("shop_id", s.shopId).single();
+    await expect(call(admin.client, "decide_subscription_payment", { p: { id: sp!.id, ok: false } })).rejects.toThrow("Choose why");
+    await expect(call(admin.client, "decide_subscription_payment", { p: { id: sp!.id, ok: false, reason: "other" } })).rejects.toThrow("Say why");
+    await call(admin.client, "decide_subscription_payment", { p: { id: sp!.id, ok: false, reason: "amount_wrong", note: "We received US$4" } });
+    await expect(call(admin.client, "decide_subscription_payment", { p: { id: sp!.id, ok: true } })).rejects.toThrow("already been decided");
+
+    const db = await loadDb(s);
+    expect(db.subscriptionPayments[0]).toMatchObject({ status: "rejected", decisionReason: "amount_wrong", decisionNote: "We received US$4", decidedByName: "Rudo Nexa" });
+    expect(db.notifications.find((n) => n.kind === "subscription")?.body).toContain("different from the amount entered. We received US$4");
+    const { data: audit } = await s.admin.from("audit_log").select("action, user_id").eq("shop_id", s.shopId).eq("entity", "subscription_payments");
+    expect(audit).toEqual([{ action: "subscription.reject", user_id: admin.id }]);
+  });
+
+  it("a confirmed payment can be reversed with a reason, taking its months off again", async () => {
+    const s = await makeShop();
+    const admin = await platformAdmin(s);
+    const { data: before } = await s.admin.from("shops").select("trial_ends_at").eq("id", s.shopId).single();
+    await call(s.owner, "submit_subscription_payment", { p: { method: "EcoCash", reference: "MP10", months: 3, currency: "USD", amount_minor: 1500 } });
+    const { data: sp } = await s.admin.from("subscription_payments").select("id").eq("shop_id", s.shopId).single();
+    await call(admin.client, "decide_subscription_payment", { p: { id: sp!.id, ok: true } });
+    expect((await s.admin.from("shops").select("subscription_status").eq("id", s.shopId).single()).data!.subscription_status).toBe("active");
+    await expect(call(admin.client, "reverse_subscription_payment", { p_id: sp!.id, p_reason: "" })).rejects.toThrow("Say why");
+    await call(admin.client, "reverse_subscription_payment", { p_id: sp!.id, p_reason: "Not on the statement" });
+    const { data: after } = await s.admin.from("shops").select("trial_ends_at, subscription_status").eq("id", s.shopId).single();
+    expect(after).toEqual({ trial_ends_at: before!.trial_ends_at, subscription_status: "trial" });
+    const { data: audit } = await s.admin.from("audit_log").select("action").eq("shop_id", s.shopId).eq("entity", "subscription_payments").order("at");
+    expect(audit!.map((a) => a.action)).toEqual(["subscription.confirm", "subscription.reverse"]);
+  });
+
+  it("shop staff can't decide or reverse", async () => {
+    const s = await makeShop();
+    await expect(call(s.owner, "decide_subscription_payment", { p: { id: crypto.randomUUID(), ok: true } })).rejects.toMatchObject({ code: "42501" });
+    await expect(call(s.owner, "reverse_subscription_payment", { p_id: crypto.randomUUID(), p_reason: "x" })).rejects.toMatchObject({ code: "42501" });
   });
 });

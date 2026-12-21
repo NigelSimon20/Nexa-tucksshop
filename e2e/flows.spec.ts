@@ -40,6 +40,7 @@ test("owner signs in to a dashboard with figures", async () => {
 });
 
 test("every sidebar page renders", async () => {
+  test.setTimeout(60_000); // twelve page loads
   for (const path of ["/sales", "/products", "/stock", "/buying", "/customers", "/cash", "/expenses", "/reports", "/subscription", "/staff", "/settings", "/notifications"]) {
     await page.goto(path);
     await expect(page.locator("h1").first(), path).toBeVisible();
@@ -139,6 +140,27 @@ test("profit and loss report renders", async () => {
   await expect(page.getByText("Net operating profit")).toBeVisible();
 });
 
+test("BUG-03: the Dashboard and the P&L show the same net profit", async () => {
+  // Both default to the last 30 days.
+  await page.goto("/reports");
+  const onReport = (await page.locator("tr", { hasText: "Net operating profit" }).locator("td").last().innerText()).trim();
+  expect(onReport).toMatch(/US\$/);
+  await page.goto("/dashboard");
+  const card = page.locator("div.rounded-xl", { has: page.getByText("Net operating profit", { exact: true }) });
+  await expect(card.locator("div.text-2xl")).toHaveText(onReport);
+});
+
+test("BUG-05: a supplier statement closes at the balance owed", async () => {
+  await page.goto("/buying");
+  await page.getByRole("tab", { name: "Suppliers" }).click();
+  const row = page.locator("tr", { has: page.getByText("Statement") }).first();
+  const rowText = await row.innerText();
+  await row.getByText("Statement").click();
+  const closing = page.locator("div.rounded-xl", { has: page.getByText("Closing balance", { exact: true }) }).locator("div.text-2xl");
+  await expect(closing).toHaveText(/US\$/);
+  expect(rowText).toContain(await closing.innerText());
+});
+
 test("customer statement shows the credit sale", async () => {
   await page.goto("/customers");
   await page.locator("tr", { hasText: "Mai Ruvimbo" }).getByText("Statement").click();
@@ -185,7 +207,13 @@ test("admin console: password, then a two-factor code, then confirm a subscripti
   await page.waitForURL("**/console");
   const row = page.locator("tr", { hasText: "MP261215.0912.C48213" }).filter({ hasText: "E2E test shop" });
   await row.getByRole("button", { name: "Confirm" }).click();
+  // BUG-29: a dialog repeats the shop, amount and reference before anything changes.
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("MP261215.0912.C48213")).toBeVisible();
+  await expect(dialog.getByText("E2E test shop")).toBeVisible();
+  await dialog.getByRole("button", { name: "Confirm payment" }).click();
   await expect(row.getByText("confirmed")).toBeVisible();
+  await expect(row.getByText("E2E admin")).toBeVisible();
 });
 
 test("phone layout: dashboard and till cart", async () => {

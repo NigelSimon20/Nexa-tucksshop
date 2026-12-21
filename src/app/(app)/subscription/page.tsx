@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Badge, Button, Card, ErrorText, Field, Input, PageHeader, Select, Table, Td, attempt } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
 import { daysLeft } from "@/lib/data/selectors";
-import { dateTime, money, parseMoney } from "@/lib/format";
+import { REJECT_REASONS, dateTime, money, parseMoney } from "@/lib/format";
 import type { Currency } from "@/lib/types";
 
 const OPTIONS = [
@@ -120,7 +120,17 @@ export default function SubscriptionPage() {
               <Td>{p.months} mo</Td>
               <Td className="tabular">{money(p.amountMinor, p.currency)}</Td>
               <Td>
-                <Badge tone={p.status === "confirmed" ? "green" : p.status === "rejected" ? "red" : "amber"}>{p.status === "pending" ? "Being checked" : p.status === "confirmed" ? "Confirmed" : "Rejected"}</Badge>
+                <Badge tone={p.status === "confirmed" ? "green" : p.status === "pending" ? "amber" : "red"}>
+                  {p.status === "pending" ? "Being checked" : p.status === "confirmed" ? "Confirmed" : p.status === "rejected" ? "Rejected" : "Reversed"}
+                </Badge>
+                {p.status === "rejected" && (
+                  <div className="mt-1 text-xs text-red-700">
+                    {p.decisionReason ? REJECT_REASONS[p.decisionReason] : ""}
+                    {p.decisionNote && `${p.decisionReason ? ". " : ""}${p.decisionNote}`}
+                  </div>
+                )}
+                {p.status === "reversed" && <div className="mt-1 text-xs text-red-700">{p.reverseReason}</div>}
+                {p.status === "confirmed" && p.paidUntil && <div className="mt-1 text-xs text-slate-500">Paid until {p.paidUntil}</div>}
               </Td>
             </tr>
           ))}

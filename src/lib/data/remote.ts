@@ -211,14 +211,20 @@ async function loadHeld(sb: SupabaseClient): Promise<Pick<DB, "held">> {
   return { held: rows.map((h) => ({ id: s(h.id), at: s(h.at), label: s(h.label), lines: h.lines as DB["held"][number]["lines"] })) };
 }
 
+/** A subscription_payments row as the app's SubscriptionPayment (also used by the console). */
+export function subscriptionPaymentFromRow(p: Row): DB["subscriptionPayments"][number] {
+  const opt = (v: unknown) => (v === null || v === undefined ? null : String(v));
+  return {
+    id: s(p.id), shopId: s(p.shop_id), at: s(p.at), method: s(p.method), reference: s(p.reference), months: n(p.months),
+    currency: toCurrency(p.currency), amountMinor: n(p.amount_minor), status: s(p.status) as DB["subscriptionPayments"][number]["status"],
+    decidedAt: opt(p.decided_at), decidedByName: opt(p.decided_by_name), decisionReason: opt(p.decision_reason) as DB["subscriptionPayments"][number]["decisionReason"],
+    decisionNote: opt(p.decision_note), paidUntil: opt(p.paid_until), reversedAt: opt(p.reversed_at), reversedByName: opt(p.reversed_by_name), reverseReason: opt(p.reverse_reason),
+  };
+}
+
 async function loadSubscription(sb: SupabaseClient): Promise<Pick<DB, "subscriptionPayments">> {
   const rows = await all(sb, "subscription_payments", "at", false);
-  return {
-    subscriptionPayments: rows.map((p) => ({
-      id: s(p.id), shopId: s(p.shop_id), at: s(p.at), method: s(p.method), reference: s(p.reference), months: n(p.months),
-      currency: toCurrency(p.currency), amountMinor: n(p.amount_minor), status: s(p.status) as "pending" | "confirmed" | "rejected",
-    })),
-  };
+  return { subscriptionPayments: rows.map(subscriptionPaymentFromRow) };
 }
 
 const LOADERS: Record<Topic, (sb: SupabaseClient, shopId: string) => Promise<Partial<DB>>> = {

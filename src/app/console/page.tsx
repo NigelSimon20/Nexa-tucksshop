@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { FullScreenSpinner } from "@/components/Shell";
-import { Badge, Button, Card, ErrorText, Input, Segmented, Select, StatCard, Table, Td } from "@/components/ui";
+import { Badge, Button, Card, ErrorText, Field, Input, Modal, Segmented, Select, StatCard, Table, Td, attempt } from "@/components/ui";
 import { useStore } from "@/lib/data/store";
 import { getSupabase } from "@/lib/supabase/client";
-import { dateTime, harareDate, money } from "@/lib/format";
-import type { Currency, PlatformShop, SubscriptionPayment } from "@/lib/types";
+import { REJECT_REASONS, dateTime, harareDate, money } from "@/lib/format";
+import { subscriptionPaymentFromRow } from "@/lib/data/remote";
+import type { PlatformShop, RejectReason, SubscriptionPayment } from "@/lib/types";
 
 type ConsoleData = { shops: PlatformShop[]; payments: SubscriptionPayment[] };
 
@@ -23,10 +24,10 @@ async function loadConsole(): Promise<ConsoleData> {
       trialDaysLeft: Math.round((new Date(String(r.trial_ends_at)).getTime() - new Date(today).getTime()) / 86_400_000),
       users: Number(r.users), products: Number(r.products), sales30d: Number(r.sales_30d), lastSaleAt: r.last_sale_at ? String(r.last_sale_at) : null, createdAt: String(r.created_at),
     })),
-    payments: (pays.data as Record<string, string | number>[]).map((p) => ({
-      id: String(p.id), shopId: String(p.shop_id), at: String(p.at), method: String(p.method), reference: String(p.reference), months: Number(p.months),
-      currency: p.currency as Currency, amountMinor: Number(p.amount_minor), status: p.status as SubscriptionPayment["status"],
-    })),
+    // Pending first (they need a decision), then newest first.
+    payments: (pays.data as Record<string, unknown>[])
+      .map(subscriptionPaymentFromRow)
+      .sort((a, b) => Number(b.status === "pending") - Number(a.status === "pending") || b.at.localeCompare(a.at)),
   };
 }
 
@@ -48,11 +49,7 @@ export default function ConsolePage() {
     void refresh();
   }, [refresh]);
 
-  const review = async (id: string, ok: boolean) => {
-    const { error } = await getSupabase().rpc("review_subscription_payment", { p_id: id, p_ok: ok });
-    if (error) setError(error.message);
-    await refresh();
-  };
+  const [deciding, setDeciding] = useState<{ payment: SubscriptionPayment; action: "confirm" | "reject" | "reverse" } | null>(null);
 
   if (!data) return error ? <p className="p-6 text-red-700">{error}</p> : <FullScreenSpinner />;
 
@@ -103,18 +100,35 @@ export default function ConsolePage() {
                   <Td>{p.months} mo</Td>
                   <Td className="tabular">{money(p.amountMinor, p.currency)}</Td>
                   <Td>
-                    <Badge tone={p.status === "confirmed" ? "green" : p.status === "rejected" ? "red" : "amber"}>{p.status}</Badge>
+                    <Badge tone={p.status === "confirmed" ? "green" : p.status === "pending" ? "amber" : "red"}>{p.status}</Badge>
+                    {p.decidedAt && (
+                      <div className="mt-1 text-xs text-slate-500">
+                        {p.decidedByName ?? "—"}, {dateTime(p.decidedAt)}
+                        {p.decisionReason && ` · ${REJECT_REASONS[p.decisionReason]}`}
+                        {p.decisionNote && ` · ${p.decisionNote}`}
+                      </div>
+                    )}
+                    {p.reversedAt && (
+                      <div className="text-xs text-red-700">
+                        Reversed by {p.reversedByName ?? "—"}, {dateTime(p.reversedAt)}: {p.reverseReason}
+                      </div>
+                    )}
                   </Td>
                   <Td className="whitespace-nowrap text-right">
                     {p.status === "pending" && (
                       <>
-                        <Button size="sm" onClick={() => void review(p.id, true)}>
+                        <Button size="sm" onClick={() => setDeciding({ payment: p, action: "confirm" })}>
                           Confirm
                         </Button>{" "}
-                        <Button size="sm" variant="ghost" onClick={() => void review(p.id, false)}>
+                        <Button size="sm" variant="ghost" onClick={() => setDeciding({ payment: p, action: "reject" })}>
                           Reject
                         </Button>
                       </>
+                    )}
+                    {p.status === "confirmed" && (
+                      <Button size="sm" variant="ghost" onClick={() => setDeciding({ payment: p, action: "reverse" })}>
+                        Reverse
+                      </Button>
                     )}
                   </Td>
                 </tr>
@@ -163,6 +177,86 @@ export default function ConsolePage() {
           </Card>
         )}
       </main>
+      {deciding && (
+        <DecisionModal
+          payment={deciding.payment}
+          action={deciding.action}
+          shop={shops.find((x) => x.id === deciding.payment.shopId)}
+          onClose={() => setDeciding(null)}
+          onDone={() => {
+            setDeciding(null);
+            void refresh();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/**
+ * Confirm, reject or reverse a subscription payment (BUG-29/30). The dialog repeats the shop, amount
+ * and reference so a click on the wrong row can't slip through. Rejecting and reversing need a reason.
+ */
+function DecisionModal({ payment: p, action, shop, onClose, onDone }: { payment: SubscriptionPayment; action: "confirm" | "reject" | "reverse"; shop?: PlatformShop; onClose: () => void; onDone: () => void }) {
+  const [reason, setReason] = useState<RejectReason | "">("");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const title = action === "confirm" ? "Confirm this payment?" : action === "reject" ? "Reject this payment?" : "Reverse this payment?";
+
+  const submit = () =>
+    void attempt(async () => {
+      const sb = getSupabase();
+      const { error } =
+        action === "reverse"
+          ? await sb.rpc("reverse_subscription_payment", { p_id: p.id, p_reason: note })
+          : await sb.rpc("decide_subscription_payment", { p: { id: p.id, ok: action === "confirm", reason: reason || null, note } });
+      if (error) throw new Error(error.message);
+    }, setError).then((ok) => ok && onDone());
+
+  return (
+    <Modal open onClose={onClose} title={title}>
+      <div className="space-y-4">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-lg bg-slate-50 p-3 text-sm">
+          <dt className="text-slate-500">Shop</dt>
+          <dd className="font-semibold">
+            {shop?.name ?? p.shopId} {shop && <span className="font-normal text-slate-500">({shop.code})</span>}
+          </dd>
+          <dt className="text-slate-500">Amount</dt>
+          <dd className="font-semibold tabular">{money(p.amountMinor, p.currency)}</dd>
+          <dt className="text-slate-500">Reference</dt>
+          <dd className="font-mono">{p.reference}</dd>
+          <dt className="text-slate-500">Paid by</dt>
+          <dd>
+            {p.method} · {p.months} month{p.months === 1 ? "" : "s"} · sent {dateTime(p.at)}
+          </dd>
+        </dl>
+        {action === "confirm" && <p className="text-sm text-slate-600">Check the reference and amount against the statement. Confirming adds {p.months} month{p.months === 1 ? "" : "s"} to the shop.</p>}
+        {action === "reverse" && <p className="text-sm text-slate-600">Takes the {p.months} month{p.months === 1 ? "" : "s"} off the shop again. The shop is told why.</p>}
+        <ErrorText error={error} />
+        {action === "reject" && (
+          <Field label="Why is it rejected?">
+            <Select value={reason} onChange={(e) => setReason(e.target.value as RejectReason)}>
+              <option value="">Choose…</option>
+              {Object.entries(REJECT_REASONS).map(([k, l]) => (
+                <option key={k} value={k}>
+                  {l}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        <Field label={action === "confirm" ? "Note (optional)" : action === "reverse" ? "Reason (the shop sees this)" : reason === "other" ? "Note (the shop sees this)" : "Note (optional, the shop sees this)"}>
+          <Input value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant={action === "confirm" ? "primary" : "danger"} onClick={submit}>
+            {action === "confirm" ? "Confirm payment" : action === "reject" ? "Reject payment" : "Reverse payment"}
+          </Button>
+        </div>
+      </div>
+    </Modal>
   );
 }

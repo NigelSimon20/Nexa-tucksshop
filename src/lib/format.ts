@@ -120,3 +120,11 @@ export function firstName(full: string): string {
 export function cn(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(" ");
 }
+
+/** Why Infinity Nexa rejected a subscription payment, as the shop reads it (BUG-30). */
+export const REJECT_REASONS = {
+  reference_not_found: "We could not find this reference on our statement",
+  amount_wrong: "The amount received is different from the amount entered",
+  duplicate: "This payment was already used",
+  other: "Other",
+} as const;
