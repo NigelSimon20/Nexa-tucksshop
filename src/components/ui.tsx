@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ButtonHTMLAttributes, type ComponentProps, type ReactNode, type SelectHTMLAttributes } from "react";
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ComponentProps, type ReactNode, type SelectHTMLAttributes } from "react";
 import { cn } from "@/lib/format";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "link";
@@ -120,16 +120,46 @@ export function Checkbox({ label, hint, checked, onChange }: { label: ReactNode;
   );
 }
 
-export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean | "xl" }) {
+export function Modal({
+  open,
+  onClose,
+  title,
+  children,
+  wide,
+  dismissable = true,
+  ignoreClicksMs = 0,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
+  wide?: boolean | "xl";
+  /** false: no close button and no closing by tapping outside; Esc still closes (BUG-18). */
+  dismissable?: boolean;
+  /** Ignore taps for this long after opening, so a double tap that opened it can't also act in it (BUG-18). */
+  ignoreClicksMs?: number;
+}) {
+  const openedAt = useRef(0);
   useEffect(() => {
     if (!open) return;
+    openedAt.current = performance.now();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
   if (!open) return null;
+  const tooSoon = (e: React.SyntheticEvent) => {
+    if (ignoreClicksMs && performance.now() - openedAt.current < ignoreClicksMs) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 sm:items-center sm:p-4"
+      onMouseDown={(e) => dismissable && e.target === e.currentTarget && onClose()}
+      onClickCapture={tooSoon}
+    >
       <div
         role="dialog"
         aria-modal="true"
@@ -138,9 +168,13 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
       >
         <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-5 py-4">
           <h2 className="text-base font-semibold text-navy-900">{title}</h2>
-          <button onClick={onClose} aria-label="Close" className="rounded p-1 text-slate-500 hover:bg-slate-100">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
-          </button>
+          {dismissable && (
+            <button onClick={onClose} aria-label="Close" className="rounded p-1 text-slate-500 hover:bg-slate-100">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          )}
         </header>
         <div className="p-5">{children}</div>
       </div>

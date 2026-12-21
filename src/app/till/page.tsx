@@ -353,9 +353,13 @@ export default function TillPage() {
       )}
 
       {done && (
+        // BUG-18: only "New sale" or Esc closes the receipt, and taps in the first 400 ms are ignored, so
+        // the tap that completed the sale (or a double tap) can't dismiss it before the change is read.
         <Modal
           open
           title="Sale complete"
+          dismissable={false}
+          ignoreClicksMs={400}
           onClose={() => {
             setDone(null);
             reset();
