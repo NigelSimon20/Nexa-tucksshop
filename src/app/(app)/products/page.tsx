@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { Icons } from "@/components/icons";
+import { belowCostWarning } from "@/lib/domain/pricing";
 import { Button, Card, Checkbox, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, StockBadge, Table, Td, attempt, useErrorAbout } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
 import { stockStatus, userName } from "@/lib/data/selectors";
@@ -151,12 +152,22 @@ function ProductForm({ product, categories, onClose, onSave }: { product: Produc
   });
   const [error, setError] = useErrorAbout([f]);
   const [correcting, setCorrecting] = useState(false);
+  // BUG-20: a price below cost needs a deliberate tick (it is cleared whenever the price or cost changes).
+  const [belowCostOk, setBelowCostOk] = useState(false);
+  const typedPrice = parseMoney(f.price);
+  const typedCost = product ? product.avgCostMinor : f.cost ? parseMoney(f.cost) : 0;
+  const lossWarning = Number.isNaN(typedPrice) || Number.isNaN(typedCost) ? null : belowCostWarning(typedPrice, typedCost);
+  const setPriceOrCost = (patch: Partial<typeof f>) => {
+    setF({ ...f, ...patch });
+    setBelowCostOk(false);
+  };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const priceMinor = parseMoney(f.price);
     const costMinor = f.cost ? parseMoney(f.cost) : 0;
     if (Number.isNaN(priceMinor) || Number.isNaN(costMinor)) return setError("Prices must be numbers like 1 or 1.50");
+    if (lossWarning && !belowCostOk) return setError(`${lossWarning}. Tick the box to confirm you want to sell at a loss.`);
     void attempt(
       () =>
         onSave({
@@ -204,7 +215,7 @@ function ProductForm({ product, categories, onClose, onSave }: { product: Produc
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Selling price (USD)" hint="Includes any tax">
-            <Input inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} required />
+            <Input inputMode="decimal" value={f.price} onChange={(e) => setPriceOrCost({ price: e.target.value })} required aria-invalid={!!lossWarning} />
           </Field>
           {product ? (
             <Field label="Average cost (USD)" hint="Changes through goods received or a cost correction">
@@ -217,13 +228,21 @@ function ProductForm({ product, categories, onClose, onSave }: { product: Produc
             </Field>
           ) : (
             <Field label="Cost price (USD)">
-              <Input inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} />
+              <Input inputMode="decimal" value={f.cost} onChange={(e) => setPriceOrCost({ cost: e.target.value })} />
             </Field>
           )}
           <Field label="Reorder when at">
             <Input inputMode="numeric" value={f.reorderAt} onChange={(e) => setF({ ...f, reorderAt: e.target.value })} />
           </Field>
         </div>
+        {lossWarning && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" role="alert">
+            <p className="font-semibold">{lossWarning}</p>
+            <div className="mt-2">
+              <Checkbox label="I want to sell this below cost" checked={belowCostOk} onChange={setBelowCostOk} />
+            </div>
+          </div>
+        )}
         {!product && (
           <Field label="Opening stock" hint="How many you have on the shelf now">
             <Input inputMode="numeric" value={f.openingStock} onChange={(e) => setF({ ...f, openingStock: e.target.value })} className="w-40" />
@@ -236,7 +255,9 @@ function ProductForm({ product, categories, onClose, onSave }: { product: Produc
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit">Save product</Button>
+          <Button type="submit" disabled={!!lossWarning && !belowCostOk}>
+            Save product
+          </Button>
         </div>
       </form>
       {product && correcting && <CostCorrection product={product} onClose={() => setCorrecting(false)} />}
