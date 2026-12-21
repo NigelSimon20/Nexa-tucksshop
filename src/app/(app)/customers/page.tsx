@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { PayModal } from "@/components/PayModal";
-import { Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Table, Td, attempt } from "@/components/ui";
+import { Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Table, Td, attempt, useErrorAbout } from "@/components/ui";
 import { can, useShop } from "@/lib/data/store";
 import { currentRate, owedByCustomers, settlementMethods } from "@/lib/data/selectors";
 import { dateTime, money, parseMoney } from "@/lib/format";
@@ -84,7 +84,7 @@ function CustomerModal({ customer, onClose }: { customer: Customer | null; onClo
   const [name, setName] = useState(customer?.name ?? "");
   const [phone, setPhone] = useState(customer?.phone ?? "");
   const [limit, setLimit] = useState(customer ? (customer.creditLimitMinor / 100).toFixed(2) : "20.00");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([name, phone, limit]);
   const save = () =>
     void attempt(async () => {
       if (name.trim().length < 2) throw new Error("Enter the customer's name");

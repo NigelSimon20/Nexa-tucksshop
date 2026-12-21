@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Badge, Button, Card, ErrorText, Field, Input, PageHeader, Select, Table, Td, attempt } from "@/components/ui";
+import { Badge, Button, Card, ErrorText, Field, Input, PageHeader, Select, Table, Td, attempt, useErrorAbout } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
 import { daysLeft } from "@/lib/data/selectors";
 import { REJECT_REASONS, dateTime, money, parseMoney } from "@/lib/format";
@@ -20,7 +20,7 @@ export default function SubscriptionPage() {
   const [reference, setReference] = useState("");
   const [currency, setCurrency] = useState<Currency>("USD");
   const [amount, setAmount] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([months, method, reference, currency, amount]);
   const [sent, setSent] = useState(false);
   const price = OPTIONS.find((o) => o[0] === months)![1];
   const left = daysLeft(db.shop.trialEndsAt);

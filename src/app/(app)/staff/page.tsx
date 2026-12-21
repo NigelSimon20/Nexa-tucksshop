@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Badge, Button, Card, ErrorText, Field, Input, Modal, PageHeader, Select, Table, Td, attempt } from "@/components/ui";
+import { Badge, Button, Card, ErrorText, Field, Input, Modal, PageHeader, Select, Table, Td, attempt, useErrorAbout } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
 import { dateTime } from "@/lib/format";
 import type { Role } from "@/lib/types";
@@ -112,7 +112,7 @@ function IssuedPassword({ name, login, password, shopCode, onClose }: { name: st
 function AddUser({ onClose }: { onClose: () => void }) {
   const { addUser, db } = useShop();
   const [f, setF] = useState({ fullName: "", login: "", phone: "", role: "cashier" as Role });
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([f]);
   const [password, setPassword] = useState<string | null>(null);
   if (password) return <IssuedPassword name={f.fullName} login={f.login} password={password} shopCode={db.shop.code} onClose={onClose} />;
   return (

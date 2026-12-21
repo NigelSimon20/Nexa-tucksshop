@@ -164,7 +164,7 @@ export default function TillPage() {
           {customer ? (
             <span className="flex items-center gap-2">
               <span className="font-medium">{customer.name}</span>
-              <button className="text-sm text-slate-500 underline" onClick={() => setCustomerId(null)}>
+              <button className="text-sm text-slate-500 underline" onClick={() => { setCustomerId(null); setError(null); }}>
                 remove
               </button>
             </span>
@@ -437,7 +437,15 @@ export default function TillPage() {
         )}
       </Modal>
 
-      {showShift && <ShiftModal shift={shift ?? null} onClose={() => setShowShift(false)} />}
+      {showShift && (
+        <ShiftModal
+          shift={shift ?? null}
+          onClose={() => {
+            setShowShift(false);
+            setError(null); // BUG-16: "Open a shift first" no longer applies once the dialog is done
+          }}
+        />
+      )}
     </div>
   );
 }

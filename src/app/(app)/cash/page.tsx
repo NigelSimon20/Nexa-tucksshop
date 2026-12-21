@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ShiftModal } from "@/components/till/ShiftModal";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, StatCard, Table, Td, attempt } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, StatCard, Table, Td, attempt, useErrorAbout } from "@/components/ui";
 import { can, useShop } from "@/lib/data/store";
 import { cashOnHand, expectedDrawer, userName } from "@/lib/data/selectors";
 import { dateTime, money, parseMoney } from "@/lib/format";
@@ -27,7 +27,7 @@ export default function CashPage() {
   const [drawer, setDrawer] = useState(false);
   const [view, setView] = useState<Shift | null>(null);
   const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([note]);
   const [shiftModal, setShiftModal] = useState(false);
   const cash = cashOnHand(db);
   const myOpen = db.shifts.find((s) => s.status === "open" && s.cashierId === me?.id) ?? null;
@@ -193,7 +193,7 @@ function DrawerModal({ manager, onClose }: { manager: boolean; onClose: () => vo
   const [currency, setCurrency] = useState<Currency>("USD");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([kind, currency, amount, note]);
   const save = () =>
     void attempt(() => {
       const minor = parseMoney(amount);

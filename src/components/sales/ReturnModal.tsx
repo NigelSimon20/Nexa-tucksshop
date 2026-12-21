@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, ErrorText, Field, Input, Modal, Select, attempt } from "../ui";
+import { Button, ErrorText, Field, Input, Modal, Select, attempt, useErrorAbout } from "../ui";
 import { useShop } from "@/lib/data/store";
 import { currentRate } from "@/lib/data/selectors";
 import { convert, money } from "@/lib/format";
@@ -24,7 +24,7 @@ export function ReturnModal({ sale, onClose }: { sale: Sale; onClose: () => void
   const [qty, setQty] = useState<Record<number, string>>({});
   const [reason, setReason] = useState("");
   const [methodId, setMethodId] = useState(db.paymentMethods.find((m) => m.kind === "cash" && m.currency === "USD")?.id ?? "");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([qty, reason, methodId]);
   const subtotal = sale.items.reduce((t, i) => t + i.qty * i.unitPriceMinor, 0);
   const chosen = lines.map(({ item }) => ({ item, n: Math.max(0, Number(qty[item.line ?? 0] ?? 0) || 0) })).filter((x) => x.n > 0);
   const value = chosen.reduce((t, { item, n }) => t + Math.round((n * item.unitPriceMinor * sale.totalMinor) / Math.max(subtotal, 1)), 0);

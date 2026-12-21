@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { PeriodPicker } from "@/components/PeriodPicker";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, Table, Td, attempt } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, Table, Td, attempt, useErrorAbout } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
 import { addDays, harareDate, money, parseMoney, periodRange, type Period } from "@/lib/format";
 import { toJpeg } from "@/lib/image";
@@ -77,7 +77,7 @@ function AddExpense({ onClose }: { onClose: () => void }) {
   const { db, recordExpense } = useShop();
   const [f, setF] = useState({ date: harareDate(), category: db.expenseCategories[0] ?? "", description: "", currency: "USD" as Currency, amount: "", methodId: db.paymentMethods.find((x) => x.kind === "cash" && x.currency === "USD")?.id ?? "", reference: "" });
   const [photo, setPhoto] = useState<File | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([f, photo]);
   const methods = db.paymentMethods.filter((m) => !m.currency || m.currency === f.currency);
   const m = db.paymentMethods.find((x) => x.id === f.methodId);
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Badge, Button, Card, Checkbox, Empty, ErrorText, Field, Input, Modal, PageHeader, Segmented, Select, Table, Td, attempt } from "@/components/ui";
+import { Badge, Button, Card, Checkbox, Empty, ErrorText, Field, Input, Modal, PageHeader, Segmented, Select, Table, Td, attempt, useErrorAbout } from "@/components/ui";
 import { PayModal } from "@/components/PayModal";
 import { useShop } from "@/lib/data/store";
 import { currentRate, owedToSuppliers, supplierMethods } from "@/lib/data/selectors";
@@ -147,7 +147,7 @@ function ReceiveModal({ preselect, onClose }: { preselect: string[]; onClose: ()
       return { productId: id, qty: String(Math.max(1, p.reorderAt * 2 - p.stock)), cost: (p.avgCostMinor / 100).toFixed(2) };
     }),
   );
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([supplierId, invoiceRef, paid, methodId, reference, lines]);
   const total = lines.reduce((s, l) => s + (Number(l.qty) || 0) * (parseMoney(l.cost) || 0), 0);
 
   const save = () =>
@@ -242,7 +242,7 @@ function SupplierModal({ supplier, onClose }: { supplier: Supplier | null; onClo
   const { saveSupplier } = useShop();
   const [name, setName] = useState(supplier?.name ?? "");
   const [phone, setPhone] = useState(supplier?.phone ?? "");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([name, phone]);
   return (
     <Modal open onClose={onClose} title={supplier ? "Edit supplier" : "Add supplier"}>
       <div className="space-y-4">
@@ -271,7 +271,7 @@ function SupplierReturnModal({ onClose }: { onClose: () => void }) {
   const [lines, setLines] = useState<{ productId: string; qty: string }[]>([{ productId: "", qty: "1" }]);
   const [creditNote, setCreditNote] = useState("");
   const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([supplierId, lines, creditNote, note]);
   const product = (id: string) => db.products.find((p) => p.id === id);
   const total = lines.reduce((t, l) => t + (Number(l.qty) || 0) * (product(l.productId)?.avgCostMinor ?? 0), 0);
   const set = (i: number, patch: Partial<(typeof lines)[number]>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));

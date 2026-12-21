@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, ErrorText, Input, Modal, attempt } from "../ui";
+import { Button, ErrorText, Input, Modal, attempt, useErrorAbout } from "../ui";
 import { useShop } from "@/lib/data/store";
 
 /**
@@ -12,7 +12,7 @@ export function StockCountModal({ blind, onClose }: { blind: boolean; onClose: (
   const { db, submitStockTake } = useShop();
   const [counts, setCounts] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([counts]);
   const entered = Object.entries(counts).filter(([, v]) => v.trim() !== "");
   const shown = db.products.filter((p) => p.active && (!filter || p.name.toLowerCase().includes(filter.toLowerCase()) || p.barcode === filter));
 

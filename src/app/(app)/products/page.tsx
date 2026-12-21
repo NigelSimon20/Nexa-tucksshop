@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { Icons } from "@/components/icons";
-import { Button, Card, Checkbox, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, StockBadge, Table, Td, attempt } from "@/components/ui";
+import { Button, Card, Checkbox, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, StockBadge, Table, Td, attempt, useErrorAbout } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
 import { stockStatus, userName } from "@/lib/data/selectors";
 import { downloadCsv, parseCsv } from "@/lib/csv";
@@ -149,7 +149,7 @@ function ProductForm({ product, categories, onClose, onSave }: { product: Produc
     favourite: product?.favourite ?? false,
     active: product?.active ?? true,
   });
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([f]);
   const [correcting, setCorrecting] = useState(false);
 
   const submit = (e: FormEvent) => {
@@ -272,7 +272,7 @@ function CostCorrection({ product, onClose }: { product: Product; onClose: () =>
   const { correctCost } = useShop();
   const [cost, setCost] = useState((product.avgCostMinor / 100).toFixed(2));
   const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([cost, note]);
   const newCost = parseMoney(cost);
   const effect = Number.isNaN(newCost) ? 0 : Math.round(Math.max(0, product.stock) * (newCost - product.avgCostMinor));
   return (

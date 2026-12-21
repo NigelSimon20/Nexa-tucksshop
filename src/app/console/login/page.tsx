@@ -5,7 +5,7 @@
 
 /* eslint-disable @next/next/no-img-element -- the QR code is a data: URI from Supabase */
 import { useEffect, useState, type FormEvent } from "react";
-import { Button, ErrorText, Field, Input, attempt } from "@/components/ui";
+import { Button, ErrorText, Field, Input, attempt, useErrorAbout } from "@/components/ui";
 import { getSupabase } from "@/lib/supabase/client";
 import { SIGN_IN_ERROR } from "@/lib/auth";
 
@@ -35,7 +35,7 @@ export default function ConsoleLoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([email, password, code]);
   const [busy, setBusy] = useState(false);
 
   // Already past the password (for example, came back to this page): go straight to the code.

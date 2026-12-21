@@ -1,14 +1,14 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Button, ErrorText, Field, Input, attempt } from "@/components/ui";
+import { Button, ErrorText, Field, Input, attempt, useErrorAbout } from "@/components/ui";
 import { useStore } from "@/lib/data/store";
 import { checkNewPassword } from "@/lib/auth";
 
 export default function ChangePasswordPage() {
   const { changePassword } = useStore();
   const [f, setF] = useState({ current: "", next: "", again: "" });
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([f]);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
 

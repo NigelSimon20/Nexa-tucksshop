@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, ErrorText, Field, Input, Modal, Select, attempt } from "./ui";
+import { Button, ErrorText, Field, Input, Modal, Select, attempt, useErrorAbout } from "./ui";
 import { convert, harareDate, money, parseMoney } from "@/lib/format";
 import type { Currency, PaymentEntry, PaymentMethod } from "@/lib/types";
 
@@ -41,7 +41,7 @@ export function PayModal({
   const [reference, setReference] = useState("");
   const [date, setDate] = useState(harareDate());
   const [asCredit, setAsCredit] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([methodId, amount, reference, date, asCredit]);
 
   const method = methods.find((m) => m.id === methodId);
   const currency = method?.currency ?? "USD";

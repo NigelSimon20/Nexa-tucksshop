@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { Button, ErrorText, Field, Input, attempt } from "@/components/ui";
+import { Button, ErrorText, Field, Input, attempt, useErrorAbout } from "@/components/ui";
 import { useStore } from "@/lib/data/store";
 
 // Demo shortcuts exist only in demo deployments: every value comes from environment variables that
@@ -24,7 +24,7 @@ export default function LoginPage() {
   const [shopCode, setShopCode] = useState("");
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([shopCode, login, password]);
   const [busy, setBusy] = useState(false);
   const reason = REASONS[params.get("reason") ?? ""];
 

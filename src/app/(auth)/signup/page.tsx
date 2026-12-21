@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { Button, ErrorText, Field, Input, attempt } from "@/components/ui";
+import { Button, ErrorText, Field, Input, attempt, useErrorAbout } from "@/components/ui";
 import { useStore } from "@/lib/data/store";
 import { checkNewPassword } from "@/lib/auth";
 
 export default function SignupPage() {
   const { signUp } = useStore();
   const [f, setF] = useState({ shopName: "", ownerName: "", phone: "", login: "", password: "", rate: "" });
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([f]);
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
 

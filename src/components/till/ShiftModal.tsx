@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, ErrorText, Field, Input, Modal, attempt } from "../ui";
+import { Button, ErrorText, Field, Input, Modal, attempt, useErrorAbout } from "../ui";
 import { useStore } from "@/lib/data/store";
 import { dateTime, money, parseMoney } from "@/lib/format";
 import type { CloseShiftResult, Currency, Shift } from "@/lib/types";
@@ -17,7 +17,7 @@ export function ShiftModal({ shift, onClose }: { shift: Shift | null; onClose: (
   const [zwg, setZwg] = useState("");
   const [reason, setReason] = useState("");
   const [result, setResult] = useState<CloseShiftResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([usd, zwg, reason]);
   const read = (v: string) => (v.trim() ? parseMoney(v) : 0);
 
   const submit = () => {

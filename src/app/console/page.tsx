@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { FullScreenSpinner } from "@/components/Shell";
-import { Badge, Button, Card, ErrorText, Field, Input, Modal, Segmented, Select, StatCard, Table, Td, attempt } from "@/components/ui";
+import { Badge, Button, Card, ErrorText, Field, Input, Modal, Segmented, Select, StatCard, Table, Td, attempt, useErrorAbout } from "@/components/ui";
 import { useStore } from "@/lib/data/store";
 import { getSupabase } from "@/lib/supabase/client";
 import { REJECT_REASONS, dateTime, harareDate, money } from "@/lib/format";
@@ -200,7 +200,7 @@ export default function ConsolePage() {
 function DecisionModal({ payment: p, action, shop, onClose, onDone }: { payment: SubscriptionPayment; action: "confirm" | "reject" | "reverse"; shop?: PlatformShop; onClose: () => void; onDone: () => void }) {
   const [reason, setReason] = useState<RejectReason | "">("");
   const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([reason, note]);
   const title = action === "confirm" ? "Confirm this payment?" : action === "reject" ? "Reject this payment?" : "Reverse this payment?";
 
   const submit = () =>

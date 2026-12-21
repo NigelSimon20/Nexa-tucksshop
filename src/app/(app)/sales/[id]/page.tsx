@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { use, useState } from "react";
 import { Receipt } from "@/components/Receipt";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Table, Td, attempt } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Table, Td, attempt, useErrorAbout } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
 import { canVoid } from "@/lib/domain/actions";
 import { ReturnModal, returnable } from "@/components/sales/ReturnModal";
@@ -18,7 +18,7 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
   const [voiding, setVoiding] = useState(false);
   const [returning, setReturning] = useState(false);
   const [reason, setReason] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([reason]);
 
   if (!sale) return <Empty title="Sale not found" />;
   const customer = sale.customerId ? db.customers.find((c) => c.id === sale.customerId) : null;

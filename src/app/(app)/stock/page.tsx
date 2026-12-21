@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Segmented, Select, StockBadge, Table, Td, attempt } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Segmented, Select, StockBadge, Table, Td, attempt, useErrorAbout } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
 import { stockStatus, stockValue, userName } from "@/lib/data/selectors";
 import { dateTime, money } from "@/lib/format";
@@ -190,7 +190,7 @@ function AdjustModal({ onClose }: { onClose: () => void }) {
   const [reason, setReason] = useState<StockAdjustment["reason"]>("damaged");
   const [qty, setQty] = useState("1");
   const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([productId, reason, qty, note]);
   const sign = REASONS.find((r) => r[0] === reason)![2];
   const p = db.products.find((x) => x.id === productId);
 
@@ -245,7 +245,7 @@ function AdjustModal({ onClose }: { onClose: () => void }) {
 function ReviewTakeModal({ take, onClose }: { take: StockTake; onClose: () => void }) {
   const { db, decideStockTake } = useShop();
   const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useErrorAbout([note]);
   const product = (id: string) => db.products.find((p) => p.id === id);
   const value = take.lines.reduce((t, l) => t + (l.counted - l.expected) * (product(l.productId)?.avgCostMinor ?? 0), 0);
   const decide = (ok: boolean) => void attempt(() => decideStockTake(take.id, ok, note), setError).then((done) => done && onClose());
