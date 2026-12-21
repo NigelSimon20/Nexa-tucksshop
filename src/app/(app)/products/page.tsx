@@ -77,14 +77,14 @@ export default function ProductsPage() {
             <Button variant="secondary" onClick={() => file.current?.click()}>
               Import
             </Button>
-            <input ref={file} type="file" accept=".csv,text/csv" hidden onChange={(e) => e.target.files?.[0] && void importCsv(e.target.files[0])} />
+            <input aria-label="CSV file to import" ref={file} type="file" accept=".csv,text/csv" hidden onChange={(e) => e.target.files?.[0] && void importCsv(e.target.files[0])} />
             <Button onClick={() => setEditing("new")}>Add product</Button>
           </>
         }
       />
       {importMsg && <p className="mb-3 rounded-lg bg-brand-50 p-3 text-sm">{importMsg}</p>}
       <div className="mb-4 flex flex-wrap gap-2">
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, SKU or barcode" className="w-80" />
+        <Input aria-label="Search products" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, SKU or barcode" className="w-80" />
         <Select value={level} onChange={(e) => setLevel(e.target.value)} className="w-48" aria-label="Stock level">
           <option value="">All stock levels</option>
           <option value="attention">Low or out</option>

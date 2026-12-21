@@ -40,7 +40,7 @@ export default function SalesPage() {
           ))}
           <option value="credit">On credit</option>
         </Select>
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Receipt number or EcoCash reference" className="w-72" />
+        <Input aria-label="Search sales" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Receipt number or EcoCash reference" className="w-72" />
       </div>
       <Card>
         {!sales.length ? (

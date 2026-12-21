@@ -36,7 +36,7 @@ export default function StaffPage() {
                 {u.id === me?.id ? (
                   <span className="capitalize">{u.role}</span>
                 ) : (
-                  <Select value={u.role} onChange={(e) => void attempt(() => updateUser(u.id, { role: e.target.value as Role }), setError)} className="h-8 w-36">
+                  <Select aria-label={`Role for ${u.fullName}`} value={u.role} onChange={(e) => void attempt(() => updateUser(u.id, { role: e.target.value as Role }), setError)} className="h-8 w-36">
                     {ROLE_INFO.map(([r, l]) => (
                       <option key={r} value={r}>
                         {l}

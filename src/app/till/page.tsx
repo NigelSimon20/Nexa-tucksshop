@@ -188,7 +188,7 @@ export default function TillPage() {
         </div>
         <div className="flex items-center justify-between">
           <span className="text-slate-600">Discount</span>
-          <Input value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0.00" inputMode="decimal" className={cn("w-28 text-right", discount && discountBad && "border-red-500")} />
+          <Input aria-label="Discount (USD)" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0.00" inputMode="decimal" className={cn("w-28 text-right", discount && discountBad && "border-red-500")} />
         </div>
         {discount && discountBad && (
           <p className="text-right text-xs text-red-600">{can(me.role, "manage") ? "Discount is not valid" : `Cashiers may give up to ${db.settings.maxDiscountPct}% discount`}</p>

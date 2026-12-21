@@ -25,7 +25,7 @@ export default function CustomersPage() {
     <div>
       <PageHeader title="Customers" subtitle={`Owed to you: ${money(owedByCustomers(db))}`} actions={<Button onClick={() => setEditing("new")}>Add customer</Button>} />
       <div className="mb-4 flex flex-wrap items-center gap-4">
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or phone" className="w-80" />
+        <Input aria-label="Search customers" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or phone" className="w-80" />
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={owing} onChange={(e) => setOwing(e.target.checked)} />
           Only customers who owe

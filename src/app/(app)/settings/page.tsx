@@ -30,7 +30,7 @@ export default function SettingsPage() {
           <ErrorText error={rateError} />
           <span className="block text-sm text-slate-700">New rate: 1 USD =</span>
           <div className="flex gap-2">
-            <Input value={rate} onChange={(e) => setRateInput(e.target.value)} placeholder="e.g. 26.75" inputMode="decimal" className="w-44" />
+            <Input aria-label="New rate, ZiG per 1 USD" value={rate} onChange={(e) => setRateInput(e.target.value)} placeholder="e.g. 26.75" inputMode="decimal" className="w-44" />
             <Button onClick={() => void attempt(() => setRate(Number(rate)), setRateError).then((ok) => ok && setRateInput(""))}>Set rate</Button>
           </div>
         </div>

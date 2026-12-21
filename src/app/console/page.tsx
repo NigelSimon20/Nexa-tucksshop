@@ -143,7 +143,7 @@ export default function ConsolePage() {
             title="Shops"
             action={
               <div className="flex gap-2">
-                <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, code or phone" className="w-56" />
+                <Input aria-label="Search shops" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, code or phone" className="w-56" />
                 <Select value={status} onChange={(e) => setStatus(e.target.value)} className="w-36" aria-label="Status">
                   <option value="">All</option>
                   <option value="trial">Trial</option>

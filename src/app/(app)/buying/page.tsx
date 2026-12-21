@@ -185,7 +185,7 @@ function ReceiveModal({ preselect, onClose }: { preselect: string[]; onClose: ()
           </div>
           {lines.map((l, i) => (
             <div key={i} className="grid grid-cols-[1fr_80px_100px_28px] gap-2">
-              <Select value={l.productId} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, productId: e.target.value, cost: ((db.products.find((p) => p.id === e.target.value)?.avgCostMinor ?? 0) / 100).toFixed(2) } : x)))}>
+              <Select aria-label={`Line ${i + 1} product`} value={l.productId} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, productId: e.target.value, cost: ((db.products.find((p) => p.id === e.target.value)?.avgCostMinor ?? 0) / 100).toFixed(2) } : x)))}>
                 <option value="">Choose…</option>
                 {db.products.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -193,8 +193,8 @@ function ReceiveModal({ preselect, onClose }: { preselect: string[]; onClose: ()
                   </option>
                 ))}
               </Select>
-              <Input inputMode="numeric" value={l.qty} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} />
-              <Input inputMode="decimal" value={l.cost} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, cost: e.target.value } : x)))} />
+              <Input aria-label={`Line ${i + 1} quantity`} inputMode="numeric" value={l.qty} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} />
+              <Input aria-label={`Line ${i + 1} unit cost (USD)`} inputMode="decimal" value={l.cost} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, cost: e.target.value } : x)))} />
               <button onClick={() => setLines(lines.filter((_, j) => j !== i))} className="text-slate-400 hover:text-red-600" aria-label="Remove line">
                 ✕
               </button>
