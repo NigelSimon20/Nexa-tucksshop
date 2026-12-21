@@ -176,7 +176,10 @@ async function loadShifts(sb: SupabaseClient): Promise<Pick<DB, "shifts">> {
     shifts: rows.map((r) => ({
       id: s(r.id), number: s(r.number), cashierId: s(r.cashier_id), openedAt: s(r.opened_at), closedAt: r.closed_at ? s(r.closed_at) : null,
       float: { USD: n(r.float_usd_minor), ZWG: n(r.float_zwg_minor) }, counted: pair(r.counted_usd_minor, r.counted_zwg_minor),
-      expected: pair(r.expected_usd_minor, r.expected_zwg_minor), status: s(r.status) as "open" | "closed",
+      expected: pair(r.expected_usd_minor, r.expected_zwg_minor), status: s(r.status) as DB["shifts"][number]["status"],
+      countedAt: r.counted_at ? s(r.counted_at) : null, differenceReason: r.difference_reason ? s(r.difference_reason) : null,
+      approvedBy: r.approved_by ? s(r.approved_by) : null, approvedAt: r.approved_at ? s(r.approved_at) : null,
+      approvalNote: r.approval_note ? s(r.approval_note) : null, overShortUsdMinor: n(r.over_short_usd_minor),
     })),
   };
 }

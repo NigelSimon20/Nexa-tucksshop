@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ShiftModal } from "@/components/till/ShiftModal";
-import { Badge, Button, Card, Empty, Modal, PageHeader, StatCard, Table, Td } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, StatCard, Table, Td, attempt } from "@/components/ui";
 import { can, useShop } from "@/lib/data/store";
 import { cashOnHand, expectedDrawer, userName } from "@/lib/data/selectors";
 import { dateTime, money } from "@/lib/format";
@@ -22,8 +22,10 @@ const KIND_LABEL: Record<CashMovement["kind"], string> = {
 };
 
 export default function CashPage() {
-  const { db, me } = useShop();
+  const { db, me, explainShift, approveShift } = useShop();
   const [view, setView] = useState<Shift | null>(null);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const [shiftModal, setShiftModal] = useState(false);
   const cash = cashOnHand(db);
   const myOpen = db.shifts.find((s) => s.status === "open" && s.cashierId === me?.id) ?? null;
@@ -35,6 +37,7 @@ export default function CashPage() {
   const diffText = (s: Shift) => {
     const parts = (["USD", "ZWG"] as Currency[]).map((c) => [c, diff(s, c)] as const).filter(([, d]) => d !== null && d !== 0);
     if (s.status === "open") return "—";
+    if (!s.counted || !s.expected) return "—";
     if (!parts.length) return <Badge tone="green">Balanced</Badge>;
     return parts.map(([c, d]) => (
       <span key={c} className={`mr-2 tabular ${d! < 0 ? "text-red-600" : "text-emerald-700"}`}>
@@ -74,10 +77,10 @@ export default function CashPage() {
                 <Td>{s.closedAt ? dateTime(s.closedAt) : "—"}</Td>
                 <Td>{diffText(s)}</Td>
                 <Td>
-                  <Badge tone={s.status === "open" ? "blue" : "slate"}>{s.status}</Badge>
+                  <ShiftStatus shift={s} />
                 </Td>
                 <Td className="text-right">
-                  <button className="font-semibold hover:underline" onClick={() => setView(s)}>
+                  <button className="font-semibold hover:underline" onClick={() => { setNote(""); setError(null); setView(s); }}>
                     View
                   </button>
                 </Td>
@@ -114,7 +117,8 @@ export default function CashPage() {
           <Table head={["", "USD", "ZiG"]}>
             {[
               ["Float", view.float],
-              ["Expected now", view.status === "open" ? expectedDrawer(db, view) : view.expected],
+              // Blind cash-up: the cashier counting does not see what is expected until the count is saved.
+              ["Expected", view.status === "open" ? (manager && view.cashierId !== me?.id ? expectedDrawer(db, view) : null) : view.expected],
               ["Counted", view.counted],
             ].map(([label, v]) => (
               <tr key={label as string}>
@@ -124,10 +128,45 @@ export default function CashPage() {
               </tr>
             ))}
           </Table>
+          {view.status !== "open" && view.counted && view.expected && (view.counted.USD !== view.expected.USD || view.counted.ZWG !== view.expected.ZWG) && (
+            <div className="mt-4 space-y-3 rounded-lg border border-slate-200 p-3 text-sm">
+              <p>
+                <span className="font-semibold">Reason: </span>
+                {view.differenceReason ?? <span className="text-amber-700">not given yet</span>}
+              </p>
+              {view.approvedAt && (
+                <p>
+                  Approved by {userName(db, view.approvedBy ?? "")} on {dateTime(view.approvedAt)}
+                  {view.approvalNote && ` · ${view.approvalNote}`}. Posted to cash and the P&amp;L as {money(view.overShortUsdMinor)} over/short.
+                </p>
+              )}
+              <ErrorText error={error} />
+              {view.status === "counted" && !view.differenceReason && (view.cashierId === me?.id || manager) && (
+                <div className="flex gap-2">
+                  <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why is the cash different?" aria-label="Reason for the difference" />
+                  <Button onClick={() => void attempt(() => explainShift(view.id, note), setError).then((ok) => ok && setView(null))}>Save reason</Button>
+                </div>
+              )}
+              {view.status === "counted" && view.differenceReason && manager && (
+                <div className="space-y-2">
+                  <Field label="Note (optional)">
+                    <Input value={note} onChange={(e) => setNote(e.target.value)} />
+                  </Field>
+                  <Button onClick={() => void attempt(() => approveShift(view.id, note), setError).then((ok) => ok && setView(null))}>Approve difference</Button>
+                </div>
+              )}
+            </div>
+          )}
           <p className="mt-3 text-xs text-slate-500">Expected = float + the shift&apos;s cash movements (cash sales less change, debts collected in cash, cash paid out). EcoCash, card and bank payments never count as drawer cash.</p>
         </Modal>
       )}
-      {shiftModal && <ShiftModal db={db} shift={myOpen} onClose={() => setShiftModal(false)} />}
+      {shiftModal && <ShiftModal shift={myOpen} onClose={() => setShiftModal(false)} />}
     </div>
   );
+}
+
+function ShiftStatus({ shift }: { shift: Shift }) {
+  if (shift.status === "open") return <Badge tone="blue">Open</Badge>;
+  if (shift.status === "closed") return <Badge>Closed</Badge>;
+  return <Badge tone="amber">{shift.differenceReason ? "Awaiting approval" : "Awaiting reason"}</Badge>;
 }

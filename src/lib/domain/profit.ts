@@ -13,8 +13,8 @@ export type LossLine = { reason: (typeof LOSS_REASONS)[number] | "count"; valueM
 
 /**
  * One profit figure for a period, used by every screen. The shop is the one `db` was loaded for.
- * With a cashier filter only that cashier's sales count: expenses, losses and cost corrections
- * belong to the shop, not to a cashier, so they are left out.
+ * With a cashier filter only that cashier's sales count: expenses, losses, cost corrections and
+ * cash over/short belong to the shop, not to a cashier, so they are left out.
  */
 export function profitForPeriod(db: DB, range: Range, cashierId?: string) {
   const s = summary(db, range, cashierId);
@@ -41,6 +41,8 @@ export function profitForPeriod(db: DB, range: Range, cashierId?: string) {
   const losses: LossLine[] = [...byReason].map(([reason, v]) => ({ reason, valueMinor: Math.round(v) })).filter((l) => l.valueMinor !== 0);
   const lossValue = losses.reduce((t, l) => t + l.valueMinor, 0);
   const costCorrections = db.costCorrections.filter((c) => inRange(c.at)).reduce((t, c) => t + c.valueMinor, 0);
+  // BUG-09: approved cash-up differences, on the day they were approved.
+  const cashOverShort = db.shifts.filter((x) => x.approvedAt && inRange(x.approvedAt)).reduce((t, x) => t + x.overShortUsdMinor, 0);
 
   const shopWide = !cashierId;
   return {
@@ -50,7 +52,8 @@ export function profitForPeriod(db: DB, range: Range, cashierId?: string) {
     losses: shopWide ? losses : [],
     lossValue: shopWide ? lossValue : 0,
     costCorrections: shopWide ? costCorrections : 0,
-    net: s.gross - (shopWide ? s.expenses - lossValue - costCorrections : 0),
+    cashOverShort: shopWide ? cashOverShort : 0,
+    net: s.gross - (shopWide ? s.expenses - lossValue - costCorrections - cashOverShort : 0),
   };
 }
 

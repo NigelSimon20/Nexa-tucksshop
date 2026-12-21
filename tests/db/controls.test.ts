@@ -1,0 +1,93 @@
+// Phase 3: controls and audit. Each describe block is named after the bug it covers; its tests
+// failed before the fix.
+
+import { describe, expect, it } from "vitest";
+import { staffEmail } from "@/lib/auth";
+import { profitForPeriod } from "@/lib/domain/profit";
+import { cashOnHand } from "@/lib/data/selectors";
+import { PASSWORD, addProduct, call, loadDb, makeShop, saleInput, signedIn, type TestShop } from "./helpers";
+
+/** Add a manager to a test shop and sign them in. */
+async function addManager(s: TestShop) {
+  const { data: u } = await s.admin.auth.admin.createUser({ email: staffEmail(s.code, "manager"), password: PASSWORD, email_confirm: true });
+  await s.admin.from("memberships").insert({ shop_id: s.shopId, user_id: u.user!.id, full_name: "Rudo Manager", login: "manager", role: "manager" });
+  return { id: u.user!.id, client: await signedIn(staffEmail(s.code, "manager")) };
+}
+
+const shiftOf = async (s: TestShop) => {
+  const { data } = await s.admin.from("shifts").select("*").eq("shop_id", s.shopId).order("opened_at", { ascending: false }).limit(1).single();
+  return data!;
+};
+
+describe("BUG-09: shifts and blind cash-up", () => {
+  it("a new shop refuses a sale until the cashier opens a shift, and allows one open shift each", async () => {
+    const s = await makeShop({ requireShift: true });
+    const bread = await addProduct(s, "Bread", 100, 80, 10);
+    const sale = () => call(s.cashier, "complete_sale", { p: saleInput([[bread, 1]], [{ method_id: s.method["cash-usd"]!, amount_minor: 100 }]) });
+    await expect(sale()).rejects.toThrow("Open a shift before taking cash.");
+    await call(s.cashier, "open_shift", { p_float_usd: 1000, p_float_zwg: 0 });
+    await expect(call(s.cashier, "open_shift", { p_float_usd: 0, p_float_zwg: 0 })).rejects.toThrow("already have an open shift");
+    const done = await sale();
+    expect(done).toMatchObject({ shiftId: (await shiftOf(s)).id });
+  });
+
+  it("closing is blind: the database works out what was expected, and a matching count closes the shift", async () => {
+    const s = await makeShop();
+    const bread = await addProduct(s, "Bread", 100, 80, 10);
+    await call(s.cashier, "open_shift", { p_float_usd: 1000, p_float_zwg: 0 });
+    await call(s.cashier, "complete_sale", { p: saleInput([[bread, 2]], [{ method_id: s.method["cash-usd"]!, amount_minor: 500 }]) });
+    const shift = await shiftOf(s);
+    // Before the count, the cashier's view of the shift has no expected figure.
+    const { data: before } = await s.cashier.from("shifts").select("expected_usd_minor").eq("id", shift.id).single();
+    expect(before!.expected_usd_minor).toBeNull();
+    const r = await call(s.cashier, "close_shift", { p: { shift_id: shift.id, counted_usd: 1200, counted_zwg: 0 } });
+    expect(r).toEqual({ status: "closed", expected_usd: 1200, expected_zwg: 0, difference_usd: 0, difference_zwg: 0 });
+  });
+
+  it("a difference needs a reason and someone else's approval, then posts to cash and the P&L", async () => {
+    const s = await makeShop();
+    const mgr = await addManager(s);
+    const bread = await addProduct(s, "Bread", 100, 80, 10);
+    await call(s.cashier, "open_shift", { p_float_usd: 1000, p_float_zwg: 0 });
+    await call(s.cashier, "complete_sale", { p: saleInput([[bread, 2]], [{ method_id: s.method["cash-usd"]!, amount_minor: 500 }]) });
+    const shift = await shiftOf(s);
+    const r = await call(s.cashier, "close_shift", { p: { shift_id: shift.id, counted_usd: 1150, counted_zwg: 0 } });
+    expect(r).toMatchObject({ status: "counted", expected_usd: 1200, difference_usd: -50 });
+    // The count can't be redone once the expected figure is known.
+    await expect(call(s.cashier, "close_shift", { p: { shift_id: shift.id, counted_usd: 1200, counted_zwg: 0 } })).rejects.toThrow("already been counted");
+    await expect(call(s.cashier, "approve_shift", { p_id: shift.id })).rejects.toMatchObject({ code: "42501" });
+    await expect(call(mgr.client, "approve_shift", { p_id: shift.id })).rejects.toThrow("not given a reason");
+    await call(s.cashier, "explain_shift", { p_id: shift.id, p_reason: "Gave too much change" });
+    await call(mgr.client, "approve_shift", { p_id: shift.id, p_note: "Checked" });
+
+    expect(await shiftOf(s)).toMatchObject({ status: "closed", over_short_usd_minor: -50, difference_reason: "Gave too much change", approved_by: mgr.id });
+    const db = await loadDb(s);
+    expect(cashOnHand(db).USD).toBe(500 - 300 - 50); // sale, change, short
+    const pl = profitForPeriod(db, { from: s.today, to: s.today });
+    expect(pl.cashOverShort).toBe(-50);
+    expect(pl.net).toBe(pl.summary.gross - 50);
+  });
+
+  it("a manager can't approve their own cash-up when someone else can", async () => {
+    const s = await makeShop();
+    const mgr = await addManager(s);
+    await call(mgr.client, "open_shift", { p_float_usd: 0, p_float_zwg: 0 });
+    const shift = await shiftOf(s);
+    await call(mgr.client, "close_shift", { p: { shift_id: shift.id, counted_usd: 100, counted_zwg: 0 } });
+    await call(mgr.client, "explain_shift", { p_id: shift.id, p_reason: "Found a note" });
+    await expect(call(mgr.client, "approve_shift", { p_id: shift.id })).rejects.toThrow("Someone else must approve");
+    await call(s.owner, "approve_shift", { p_id: shift.id });
+    expect((await shiftOf(s)).over_short_usd_minor).toBe(100);
+  });
+
+  it("a ZiG difference is valued at the rate when the drawer was counted", async () => {
+    const s = await makeShop();
+    await call(s.cashier, "open_shift", { p_float_usd: 0, p_float_zwg: 10000 });
+    const shift = await shiftOf(s);
+    await call(s.cashier, "close_shift", { p: { shift_id: shift.id, counted_usd: 0, counted_zwg: 7325 } });
+    await call(s.cashier, "explain_shift", { p_id: shift.id, p_reason: "Short" });
+    await call(s.owner, "set_rate", { p_rate: 30 });
+    await call(s.owner, "approve_shift", { p_id: shift.id });
+    expect((await shiftOf(s)).over_short_usd_minor).toBe(-100); // ZiG 26.75 at 26.75
+  });
+});

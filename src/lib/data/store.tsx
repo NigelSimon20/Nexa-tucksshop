@@ -11,7 +11,7 @@
 
 import { useSyncExternalStore, type ReactNode } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import type { Currency, Customer, DB, Expense, PaymentEntry, Product, Role, Sale, Settings, Shop, StockAdjustment, Supplier, User } from "../types";
+import type { CloseShiftResult, Currency, Customer, DB, Expense, PaymentEntry, Product, Role, Sale, Settings, Shop, StockAdjustment, Supplier, User } from "../types";
 import * as domain from "../domain/actions";
 import { UserError, type CartLine, type CompleteSaleInput } from "../domain/actions";
 import { getSupabase, isSupabaseConfigured } from "../supabase/client";
@@ -393,8 +393,20 @@ function useStoreValue() {
     async openShift(float: Record<Currency, number>) {
       await rpc("open_shift", { p_float_usd: float.USD, p_float_zwg: float.ZWG }, ["shifts"]);
     },
-    async closeShift(id: string, counted: Record<Currency, number>, expected: Record<Currency, number>) {
-      await rpc("close_shift", { p_id: id, p_counted_usd: counted.USD, p_counted_zwg: counted.ZWG, p_expected_usd: expected.USD, p_expected_zwg: expected.ZWG }, ["shifts"]);
+    /** Blind cash-up: only the count is sent; the database works out what was expected. */
+    async closeShift(id: string, counted: Record<Currency, number>): Promise<CloseShiftResult> {
+      const r = await rpc<Record<string, number | string>>("close_shift", { p: { shift_id: id, counted_usd: counted.USD, counted_zwg: counted.ZWG } }, ["shifts", "notifications"]);
+      return {
+        status: r.status as CloseShiftResult["status"],
+        expected: { USD: Number(r.expected_usd), ZWG: Number(r.expected_zwg) },
+        difference: { USD: Number(r.difference_usd), ZWG: Number(r.difference_zwg) },
+      };
+    },
+    async explainShift(id: string, reason: string) {
+      await rpc("explain_shift", { p_id: id, p_reason: reason }, ["shifts"]);
+    },
+    async approveShift(id: string, note: string) {
+      await rpc("approve_shift", { p_id: id, p_note: note }, ["shifts", "cash"]);
     },
 
     // ---------- Settings ----------

@@ -185,7 +185,22 @@ export interface Shift {
   float: Record<Currency, number>;
   counted: Record<Currency, number> | null;
   expected: Record<Currency, number> | null;
-  status: "open" | "closed";
+  /** open: selling · counted: a difference awaits a reason and approval · closed */
+  status: "open" | "counted" | "closed";
+  countedAt: string | null;
+  differenceReason: string | null;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  approvalNote: string | null;
+  /** counted − expected in USD cents, posted when approved: + over, − short. */
+  overShortUsdMinor: number;
+}
+
+/** What the database worked out when a drawer was counted (blind: shown only after the count). */
+export interface CloseShiftResult {
+  status: "counted" | "closed";
+  expected: Record<Currency, number>;
+  difference: Record<Currency, number>;
 }
 
 /** Money into (+) or out of (−) the cash drawer. Cash on hand is the sum of these per currency. */

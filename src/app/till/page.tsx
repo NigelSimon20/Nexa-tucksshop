@@ -437,7 +437,7 @@ export default function TillPage() {
         )}
       </Modal>
 
-      {showShift && <ShiftModal db={db} shift={shift ?? null} onClose={() => setShowShift(false)} />}
+      {showShift && <ShiftModal shift={shift ?? null} onClose={() => setShowShift(false)} />}
     </div>
   );
 }

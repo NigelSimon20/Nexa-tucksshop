@@ -59,8 +59,12 @@ afterAll(async () => {
   if (problems.length) throw new Error(problems.join("\n"));
 });
 
-/** A fresh shop at rate 26.75 with an owner, a cashier and a supplier. Deleted after the file's tests. */
-export async function makeShop(): Promise<TestShop> {
+/**
+ * A fresh shop at rate 26.75 with an owner, a cashier and a supplier. Deleted after the file's tests.
+ * New shops require an open shift to sell (BUG-09); most tests are about something else, so this
+ * turns that off unless `requireShift` is asked for.
+ */
+export async function makeShop(opts: { requireShift?: boolean } = {}): Promise<TestShop> {
   const admin = adminClient();
   const code = `t-${crypto.randomUUID().slice(0, 8)}`;
   shops.push(code);
@@ -68,6 +72,10 @@ export async function makeShop(): Promise<TestShop> {
   if (oErr) throw oErr;
   const { data: shopId, error } = await admin.rpc("create_shop", { p_owner: o.user!.id, p: { name: `Test ${code}`, code, owner_name: "Chipo Moyo", login: "owner", rate: 26.75 } });
   if (error) throw error;
+  if (!opts.requireShift) {
+    const { data: shop } = await admin.from("shops").select("settings").eq("id", shopId).single();
+    await admin.from("shops").update({ settings: { ...shop!.settings, requireShift: false } }).eq("id", shopId);
+  }
   const { data: c } = await admin.auth.admin.createUser({ email: staffEmail(code, "cashier"), password: PASSWORD, email_confirm: true });
   await admin.from("memberships").insert({ shop_id: shopId, user_id: c.user!.id, full_name: "Tatenda Chikwanha", login: "cashier", role: "cashier" });
   const { data: methods } = await admin.from("payment_methods").select("id, code").eq("shop_id", shopId);

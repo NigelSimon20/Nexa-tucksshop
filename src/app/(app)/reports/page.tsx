@@ -158,6 +158,7 @@ function build(db: DB, key: string, range: { from: string; to: string }, cashier
           ...pl.expensesByCategory.map(([c, v]) => ({ cells: [`Expense: ${c}`, money(-v)], negative: true })),
           ...pl.losses.map((l) => ({ cells: [`Stock loss: ${LOSS_LABEL[l.reason]}`, money(l.valueMinor)], negative: l.valueMinor < 0 })),
           ...(pl.costCorrections ? [{ cells: ["Stock revaluation (cost corrections)", money(pl.costCorrections)], negative: pl.costCorrections < 0 }] : []),
+          ...(pl.cashOverShort ? [{ cells: ["Cash over/short (approved cash-ups)", money(pl.cashOverShort)], negative: pl.cashOverShort < 0 }] : []),
           { cells: ["Net operating profit", money(pl.net)], bold: true },
         ],
         notes: [

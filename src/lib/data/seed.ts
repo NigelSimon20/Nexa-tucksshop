@@ -64,6 +64,8 @@ export const PAYMENT_METHODS: PaymentMethod[] = [
   { id: "pm-bank", name: "Bank transfer", kind: "bank", currency: "USD", requiresReference: true },
 ];
 
+const SHIFT_HISTORY = { countedAt: null, differenceReason: null, approvedBy: null, approvedAt: null, approvalNote: null, overShortUsdMinor: 0 };
+
 export function createSeed(now = new Date()): DB {
   const rand = mulberry32(20261215);
   const pick = <T,>(arr: T[]) => arr[Math.floor(rand() * arr.length)]!;
@@ -282,9 +284,10 @@ export function createSeed(now = new Date()): DB {
     sales,
     expenses,
     expenseCategories: ["Rent", "Electricity", "Transport", "Wages", "Repairs", "Council levy", "Other"],
+    // Shifts from before blind cash-ups (BUG-09) carry no reason or approval.
     shifts: [
-      { id: "sh-1", number: "MAIN-SH-000001", cashierId: "u-tatenda", openedAt: harareToIso(addDays(today, -1), 7, 30), closedAt: harareToIso(addDays(today, -1), 19, 5), float: { USD: 1000, ZWG: 20000 }, counted: { USD: 5420, ZWG: 61000 }, expected: { USD: 5450, ZWG: 61000 }, status: "closed" },
-      { id: "sh-2", number: "MAIN-SH-000002", cashierId: "u-tatenda", openedAt: harareToIso(today, 7, 35), closedAt: null, float: { USD: 1000, ZWG: 20000 }, counted: null, expected: null, status: "open" },
+      { id: "sh-1", number: "MAIN-SH-000001", cashierId: "u-tatenda", openedAt: harareToIso(addDays(today, -1), 7, 30), closedAt: harareToIso(addDays(today, -1), 19, 5), float: { USD: 1000, ZWG: 20000 }, counted: { USD: 5420, ZWG: 61000 }, expected: { USD: 5450, ZWG: 61000 }, status: "closed", ...SHIFT_HISTORY, countedAt: harareToIso(addDays(today, -1), 19, 5) },
+      { id: "sh-2", number: "MAIN-SH-000002", cashierId: "u-tatenda", openedAt: harareToIso(today, 7, 35), closedAt: null, float: { USD: 1000, ZWG: 20000 }, counted: null, expected: null, status: "open", ...SHIFT_HISTORY },
     ],
     movements,
     cashMovements: [], // written by backfill_shop() on import, from the sales and expenses
