@@ -4,9 +4,10 @@ import Link from "next/link";
 import { use, useState } from "react";
 import { Receipt } from "@/components/Receipt";
 import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Table, Td, attempt } from "@/components/ui";
-import { can, useShop } from "@/lib/data/store";
+import { useShop } from "@/lib/data/store";
+import { canVoid } from "@/lib/domain/actions";
 import { userName } from "@/lib/data/selectors";
-import { dateLong, money } from "@/lib/format";
+import { dateLong, dateTime, money } from "@/lib/format";
 
 export default function SaleDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -46,7 +47,7 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
             <Button variant="secondary" onClick={() => window.print()}>
               Print
             </Button>
-            {sale.status === "completed" && can(me?.role, "manage") && (
+            {canVoid(sale, me) && (
               <Button variant="danger" onClick={() => setVoiding(true)}>
                 Void sale
               </Button>
@@ -54,7 +55,12 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
           </>
         }
       />
-      {sale.status === "voided" && <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">Voided: {sale.voidReason}. Stock was returned to the shelf.</p>}
+      {sale.status === "voided" && (
+        <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          Voided{sale.voidedBy && ` by ${userName(db, sale.voidedBy)}`}
+          {sale.voidedAt && ` on ${dateTime(sale.voidedAt)}`}: {sale.voidReason}. Stock was returned to the shelf.
+        </p>
+      )}
       <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
         <div className="space-y-5">
           <Card title="Items">

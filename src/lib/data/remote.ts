@@ -93,6 +93,7 @@ async function loadSales(sb: SupabaseClient): Promise<Pick<DB, "sales">> {
       })),
       changeMinor: n(r.change_minor), changeCurrency: toCurrency(r.change_currency), creditMinor: n(r.credit_minor), rate: n(r.rate),
       status: s(r.status) as Sale["status"], ...(r.void_reason ? { voidReason: s(r.void_reason) } : {}),
+      ...(r.voided_by ? { voidedBy: s(r.voided_by) } : {}), ...(r.voided_at ? { voidedAt: s(r.voided_at) } : {}),
     })),
   };
 }

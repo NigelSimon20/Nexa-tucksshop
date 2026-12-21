@@ -27,7 +27,14 @@ export function Receipt({ db, sale }: { db: DB; sale: Sale }) {
       <div>{dateLong(sale.at)}</div>
       <div>Served by {userName(db, sale.cashierId)}</div>
       {customer && <div>Customer: {customer.name}</div>}
-      {sale.status === "voided" && <div className="font-bold">*** VOIDED ***</div>}
+      {sale.status === "voided" && (
+        <div>
+          <div className="font-bold">*** VOIDED ***</div>
+          {sale.voidedAt && <div>{dateLong(sale.voidedAt)}</div>}
+          {sale.voidedBy && <div>By {userName(db, sale.voidedBy)}</div>}
+          {sale.voidReason && <div>{sale.voidReason}</div>}
+        </div>
+      )}
       {hr}
       {sale.items.map((i) => (
         <div key={i.productId}>

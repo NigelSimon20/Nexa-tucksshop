@@ -3,8 +3,8 @@
 // Tests labelled "today (BUG-NN)" describe a known bug and flip when it is fixed.
 
 import { describe, expect, it } from "vitest";
-import { completeSale, normaliseRef } from "@/lib/domain/actions";
-import { CASHIER, makeCtx, makeDb, pay, product } from "../fixtures";
+import { canVoid, completeSale, normaliseRef } from "@/lib/domain/actions";
+import { AT, CASHIER, OWNER, makeCtx, makeDb, pay, product } from "../fixtures";
 
 const bread = () => product("bread", 110, 80, 40);
 const sugar = () => product("sugar", 250, 190, 20);
@@ -117,5 +117,17 @@ describe("credit", () => {
     expect(() =>
       completeSale(d, makeCtx(), sale({ lines: [{ productId: "big", qty: 1 }], payments: [pay("cashUsd", 500)], customerId: "c-1", allowCredit: true })),
     ).toThrow("credit limit would be exceeded");
+  });
+});
+
+describe("BUG-26: who may void a sale", () => {
+  const sale = { id: "s1", number: "S-1", at: AT, cashierId: CASHIER.id, customerId: null, items: [], discountMinor: 0, totalMinor: 100, payments: [], changeMinor: 0, changeCurrency: "USD" as const, creditMinor: 0, rate: 26.75, status: "completed" as const };
+  const at = (min: number) => Date.parse(AT) + min * 60_000;
+  it("the cashier who made it, for 5 minutes; an owner any time; never a voided sale", () => {
+    expect(canVoid(sale, CASHIER, at(4))).toBe(true);
+    expect(canVoid(sale, CASHIER, at(6))).toBe(false);
+    expect(canVoid(sale, { ...CASHIER, id: "other" }, at(1))).toBe(false);
+    expect(canVoid(sale, OWNER, at(600))).toBe(true);
+    expect(canVoid({ ...sale, status: "voided" }, OWNER, at(1))).toBe(false);
   });
 });

@@ -205,8 +205,23 @@ describe("void", () => {
     await expect(call(s.owner, "void_sale", { p_id: sale.id, p_reason: "Again" })).rejects.toThrow("Sale not found");
   });
 
-  it("a cashier cannot void (Phase 3 adds: their own sale within 5 minutes)", async () => {
-    const sale = await call<SaleJson>(s.cashier, "complete_sale", { p: saleInput([[bread, 1]], [cash(110)]) });
-    await expect(call(s.cashier, "void_sale", { p_id: sale.id, p_reason: "x" })).rejects.toThrow("Not allowed");
+  describe("BUG-26: who may void", () => {
+    it("a cashier may void their own sale within 5 minutes, and it records who and when", async () => {
+      const sale = await call<SaleJson>(s.cashier, "complete_sale", { p: saleInput([[bread, 1]], [cash(110)]) });
+      await expect(call(s.cashier, "void_sale", { p_id: sale.id, p_reason: "x" })).rejects.toThrow("Give a reason");
+      await call(s.cashier, "void_sale", { p_id: sale.id, p_reason: "Rang up twice" });
+      const { data: row } = await s.admin.from("sales").select("voided_by, voided_at").eq("id", sale.id).single();
+      expect(row!.voided_by).toBe(s.cashierId);
+      expect(Date.now() - Date.parse(row!.voided_at)).toBeLessThan(60_000);
+    });
+
+    it("but not after 5 minutes, and never someone else's sale", async () => {
+      const old = await call<SaleJson>(s.cashier, "complete_sale", { p: saleInput([[bread, 1]], [cash(110)]) });
+      await s.admin.from("sales").update({ at: new Date(Date.now() - 6 * 60_000).toISOString() }).eq("id", old.id);
+      await expect(call(s.cashier, "void_sale", { p_id: old.id, p_reason: "Too late" })).rejects.toMatchObject({ code: "42501" });
+      const owners = await call<SaleJson>(s.owner, "complete_sale", { p: saleInput([[bread, 1]], [cash(110)]) });
+      await expect(call(s.cashier, "void_sale", { p_id: owners.id, p_reason: "Not mine" })).rejects.toMatchObject({ code: "42501" });
+      await call(s.owner, "void_sale", { p_id: old.id, p_reason: "Manager may" });
+    });
   });
 });

@@ -156,6 +156,9 @@ export interface Sale {
   rate: number; // ZiG per 1 USD at time of sale
   status: "completed" | "voided";
   voidReason?: string;
+  /** Who voided it and when (BUG-26). */
+  voidedBy?: string;
+  voidedAt?: string;
 }
 
 export interface Expense {

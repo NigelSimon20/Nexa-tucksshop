@@ -132,3 +132,12 @@ export interface ReceiveStockInput {
   /** How it was paid, when `paid` (paid on delivery). */
   payment?: { methodId: string; reference: string | null };
 }
+
+/** Cashiers may void their own sale for this long after making it (BUG-26). Managers any time. */
+export const CASHIER_VOID_MINUTES = 5;
+
+export function canVoid(sale: Sale, me: User | null, now: number = Date.now()): boolean {
+  if (!me || sale.status !== "completed") return false;
+  if (me.role === "owner" || me.role === "manager") return true;
+  return sale.cashierId === me.id && now - Date.parse(sale.at) <= CASHIER_VOID_MINUTES * 60_000;
+}
