@@ -5,7 +5,8 @@ import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader,
 import { useShop } from "@/lib/data/store";
 import { stockStatus, stockValue, userName } from "@/lib/data/selectors";
 import { dateTime, money } from "@/lib/format";
-import type { StockAdjustment } from "@/lib/types";
+import type { StockAdjustment, StockTake } from "@/lib/types";
+import { StockCountModal } from "@/components/stock/StockCountModal";
 
 const TABS = [
   ["levels", "Stock levels"],
@@ -29,6 +30,7 @@ export default function StockPage() {
   const [filter, setFilter] = useState("");
   const [adjusting, setAdjusting] = useState(false);
   const [counting, setCounting] = useState(false);
+  const [reviewing, setReviewing] = useState<StockTake | null>(null);
   const [ledgerProduct, setLedgerProduct] = useState("");
   const name = (id: string) => db.products.find((p) => p.id === id)?.name ?? "—";
 
@@ -87,9 +89,9 @@ export default function StockPage() {
       {tab === "takes" && (
         <Card>
           {!db.stockTakes.length ? (
-            <Empty title="No stock takes yet">Count what is on the shelf and the system corrects the numbers.</Empty>
+            <Empty title="No stock takes yet">Count what is on the shelf; once approved, the system corrects the numbers.</Empty>
           ) : (
-            <Table head={["Number", "Date", "Counted by", "Lines", "Differences"]}>
+            <Table head={["Number", "Date", "Counted by", "Lines", "Differences", "Status", ""]}>
               {db.stockTakes.map((t) => {
                 const diffs = t.lines.filter((l) => l.counted !== l.expected);
                 return (
@@ -99,6 +101,16 @@ export default function StockPage() {
                     <Td>{userName(db, t.userId)}</Td>
                     <Td className="tabular">{t.lines.length}</Td>
                     <Td>{diffs.length ? diffs.map((d) => `${name(d.productId)} ${d.counted - d.expected > 0 ? "+" : ""}${d.counted - d.expected}`).join(", ") : <Badge tone="green">All matched</Badge>}</Td>
+                    <Td>
+                      <Badge tone={t.status === "submitted" ? "amber" : t.status === "approved" ? "green" : "red"}>
+                        {t.status === "submitted" ? "To approve" : t.status === "approved" ? "Approved" : "Rejected"}
+                      </Badge>
+                    </Td>
+                    <Td className="text-right">
+                      <button className="font-semibold hover:underline" onClick={() => setReviewing(t)}>
+                        {t.status === "submitted" ? "Review" : "View"}
+                      </button>
+                    </Td>
                   </tr>
                 );
               })}
@@ -166,7 +178,8 @@ export default function StockPage() {
       )}
 
       {adjusting && <AdjustModal onClose={() => setAdjusting(false)} />}
-      {counting && <StockTakeModal onClose={() => setCounting(false)} />}
+      {counting && <StockCountModal blind={false} onClose={() => setCounting(false)} />}
+      {reviewing && <ReviewTakeModal take={reviewing} onClose={() => setReviewing(null)} />}
     </div>
   );
 }
@@ -228,42 +241,57 @@ function AdjustModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-function StockTakeModal({ onClose }: { onClose: () => void }) {
-  const { db, recordStockTake } = useShop();
-  const [counts, setCounts] = useState<Record<string, string>>({});
+/** Approve or reject a submitted count (BUG-25). Approval posts each difference at today's cost. */
+function ReviewTakeModal({ take, onClose }: { take: StockTake; onClose: () => void }) {
+  const { db, decideStockTake } = useShop();
+  const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const entered = Object.entries(counts).filter(([, v]) => v.trim() !== "");
+  const product = (id: string) => db.products.find((p) => p.id === id);
+  const value = take.lines.reduce((t, l) => t + (l.counted - l.expected) * (product(l.productId)?.avgCostMinor ?? 0), 0);
+  const decide = (ok: boolean) => void attempt(() => decideStockTake(take.id, ok, note), setError).then((done) => done && onClose());
 
   return (
-    <Modal open onClose={onClose} title="Stock take" wide>
-      <p className="mb-3 text-sm text-slate-600">Count each item on the shelf. Leave blank to skip. Differences are recorded in the movement ledger.</p>
-      <ErrorText error={error} />
-      <div className="max-h-[55vh] divide-y divide-slate-100 overflow-y-auto">
-        {db.products.map((p) => {
-          const v = counts[p.id] ?? "";
-          const diff = v.trim() === "" ? null : (Number(v) || 0) - p.stock;
+    <Modal open onClose={onClose} title={`Stock take ${take.number}`} wide>
+      <p className="mb-3 text-sm text-slate-600">
+        Counted by {userName(db, take.userId)} on {dateTime(take.at)}. &ldquo;System&rdquo; is what the system held when the count was made.
+      </p>
+      <Table head={["Product", "System", "Counted", "Difference", "Value at cost"]} align={["left", "right", "right", "right", "right"]}>
+        {take.lines.map((l) => {
+          const d = l.counted - l.expected;
           return (
-            <div key={p.id} className="flex items-center justify-between gap-3 py-2">
-              <span className="flex-1">
-                {p.name} <span className="text-sm text-slate-500">· system {p.stock}</span>
-              </span>
-              {diff !== null && diff !== 0 && <span className={`text-sm tabular ${diff < 0 ? "text-red-600" : "text-emerald-700"}`}>{diff > 0 ? `+${diff}` : diff}</span>}
-              <Input inputMode="numeric" value={v} onChange={(e) => setCounts({ ...counts, [p.id]: e.target.value.replace(/\D/g, "") })} className="w-24 text-right" aria-label={`${p.name} counted`} />
-            </div>
+            <tr key={l.productId}>
+              <Td>{product(l.productId)?.name ?? "—"}</Td>
+              <Td className="text-right tabular">{l.expected}</Td>
+              <Td className="text-right tabular">{l.counted}</Td>
+              <Td className={`text-right tabular ${d < 0 ? "text-red-600" : d > 0 ? "text-emerald-700" : ""}`}>{d > 0 ? `+${d}` : d}</Td>
+              <Td className="text-right tabular">{money(d * (product(l.productId)?.avgCostMinor ?? 0))}</Td>
+            </tr>
           );
         })}
-      </div>
-      <div className="mt-4 flex justify-end gap-2">
-        <Button variant="secondary" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button
-          disabled={!entered.length}
-          onClick={() => void attempt(() => recordStockTake(entered.map(([productId, v]) => ({ productId, counted: Number(v) || 0 }))), setError).then((ok) => ok && onClose())}
-        >
-          Save count ({entered.length})
-        </Button>
-      </div>
+      </Table>
+      {take.status === "submitted" ? (
+        <div className="mt-4 space-y-3">
+          <p className="text-sm">
+            Approving changes stock by these differences and posts <strong>{money(value)}</strong> to the P&amp;L as a stock-take difference.
+          </p>
+          <ErrorText error={error} />
+          <Field label="Note (needed to reject)">
+            <Input value={note} onChange={(e) => setNote(e.target.value)} />
+          </Field>
+          <div className="flex justify-end gap-2">
+            <Button variant="danger" onClick={() => decide(false)}>
+              Reject
+            </Button>
+            <Button onClick={() => decide(true)}>Approve</Button>
+          </div>
+        </div>
+      ) : (
+        <p className="mt-4 text-sm text-slate-600">
+          {take.status === "approved" ? "Approved" : "Rejected"} by {userName(db, take.decidedBy ?? "")}
+          {take.decidedAt && ` on ${dateTime(take.decidedAt)}`}
+          {take.decisionNote && ` · ${take.decisionNote}`}
+        </p>
+      )}
     </Modal>
   );
 }

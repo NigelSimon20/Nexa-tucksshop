@@ -342,8 +342,12 @@ function useStoreValue() {
     async adjustStock(a: Omit<StockAdjustment, "id" | "number" | "at" | "userId">) {
       await rpc("adjust_stock", { p: { product_id: a.productId, qty: a.qty, reason: a.reason, note: a.note } }, ["products", "stock"]);
     },
-    async recordStockTake(lines: { productId: string; counted: number }[]) {
-      await rpc("record_stock_take", { p_lines: lines.map((l) => ({ product_id: l.productId, counted: l.counted })) }, ["products", "stock"]);
+    /** Submit a count (BUG-25). Stock changes only when an owner or manager approves it. */
+    async submitStockTake(lines: { productId: string; counted: number }[]) {
+      await rpc("submit_stock_take", { p_lines: lines.map((l) => ({ product_id: l.productId, counted: l.counted })) }, ["stock", "notifications"]);
+    },
+    async decideStockTake(id: string, ok: boolean, note: string) {
+      await rpc("approve_stock_take", { p_id: id, p_ok: ok, p_note: note }, ["products", "stock", "notifications"]);
     },
 
     // ---------- Buying ----------

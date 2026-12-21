@@ -151,3 +151,9 @@ export async function product(s: TestShop, id: string) {
 export async function loadDb(s: TestShop): Promise<DB> {
   return { ...EMPTY_DB, ...(await loadTopics(s.owner, s.shopId)) } as DB;
 }
+
+/** A stock take submitted and approved by the owner (BUG-25: stock changes only on approval). */
+export async function stockTake(s: TestShop, lines: { product_id: string; counted: number }[]) {
+  const id = await call<string>(s.owner, "submit_stock_take", { p_lines: lines });
+  await call(s.owner, "approve_stock_take", { p_id: id, p_ok: true });
+}

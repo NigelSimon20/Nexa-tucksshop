@@ -261,11 +261,19 @@ export interface StockAdjustment {
   userId: string;
 }
 
+/**
+ * A count of the shelves (BUG-25). Submitted by anyone; nothing moves until an owner or manager
+ * approves. `expected` is the system quantity when counted; cashiers never receive it (no lines).
+ */
 export interface StockTake {
   id: string;
   number: string;
   at: string;
   userId: string;
+  status: "submitted" | "approved" | "rejected";
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
   lines: { productId: string; expected: number; counted: number }[];
 }
 
@@ -279,7 +287,7 @@ export interface ExchangeRate {
 export interface Notification {
   id: string;
   at: string;
-  kind: "low_stock" | "out_of_stock" | "credit" | "subscription" | "shift";
+  kind: "low_stock" | "out_of_stock" | "credit" | "subscription" | "shift" | "approval";
   title: string;
   body: string;
   read: boolean;

@@ -91,3 +91,35 @@ describe("BUG-09: shifts and blind cash-up", () => {
     expect((await shiftOf(s)).over_short_usd_minor).toBe(-100); // ZiG 26.75 at 26.75
   });
 });
+
+describe("BUG-25: stock takes are approved before stock changes", () => {
+  it("a cashier's count changes nothing until approved, and the cashier never sees the system quantity", async () => {
+    const s = await makeShop();
+    const salt = await addProduct(s, "Salt", 100, 80, 10);
+    const take = await call<string>(s.cashier, "submit_stock_take", { p_lines: [{ product_id: salt, counted: 6 }] });
+    expect((await s.admin.from("products").select("stock").eq("id", salt).single()).data!.stock).toBe(10);
+    const { data: lines } = await s.cashier.from("stock_take_lines").select("expected");
+    expect(lines).toEqual([]);
+    const { data: mine } = await s.cashier.from("stock_takes").select("status");
+    expect(mine).toEqual([{ status: "submitted" }]);
+    await expect(call(s.cashier, "approve_stock_take", { p_id: take, p_ok: true })).rejects.toMatchObject({ code: "42501" });
+
+    // A sale between the count and the approval is not undone: only the counted difference posts.
+    await call(s.owner, "complete_sale", { p: saleInput([[salt, 1]], [{ method_id: s.method["cash-usd"]!, amount_minor: 100 }]) });
+    await call(s.owner, "approve_stock_take", { p_id: take, p_ok: true });
+    expect((await s.admin.from("products").select("stock").eq("id", salt).single()).data!.stock).toBe(5);
+    const pl = profitForPeriod(await loadDb(s), { from: s.today, to: s.today });
+    expect(pl.losses).toEqual([{ reason: "count", valueMinor: -320 }]);
+  });
+
+  it("a rejected count needs a reason and changes nothing", async () => {
+    const s = await makeShop();
+    const salt = await addProduct(s, "Salt", 100, 80, 10);
+    const take = await call<string>(s.cashier, "submit_stock_take", { p_lines: [{ product_id: salt, counted: 2 }] });
+    await expect(call(s.owner, "approve_stock_take", { p_id: take, p_ok: false })).rejects.toThrow("Say why");
+    await call(s.owner, "approve_stock_take", { p_id: take, p_ok: false, p_note: "Back shelf not counted" });
+    expect((await s.admin.from("products").select("stock").eq("id", salt).single()).data!.stock).toBe(10);
+    const { data } = await s.admin.from("stock_takes").select("status, decision_note").eq("id", take).single();
+    expect(data).toEqual({ status: "rejected", decision_note: "Back shelf not counted" });
+  });
+});

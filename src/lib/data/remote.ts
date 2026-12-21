@@ -137,7 +137,11 @@ async function loadStock(sb: SupabaseClient): Promise<Pick<DB, "movements" | "ad
     })),
     priceHistory: history.map((h) => ({ id: s(h.id), productId: s(h.product_id), at: s(h.at), priceMinor: n(h.price_minor), avgCostMinor: n(h.avg_cost_minor), userId: s(h.created_by) })),
     adjustments: adj.map((a) => ({ id: s(a.id), number: s(a.number), at: s(a.at), productId: s(a.product_id), qty: n(a.qty), reason: s(a.reason) as DB["adjustments"][number]["reason"], note: s(a.note), userId: s(a.created_by) })),
-    stockTakes: takes.map((t) => ({ id: s(t.id), number: s(t.number), at: s(t.at), userId: s(t.created_by), lines: (linesBy.get(s(t.id)) ?? []).map((l) => ({ productId: s(l.product_id), expected: n(l.expected), counted: n(l.counted) })) })),
+    stockTakes: takes.map((t) => ({
+      id: s(t.id), number: s(t.number), at: s(t.at), userId: s(t.created_by), status: s(t.status) as DB["stockTakes"][number]["status"],
+      decidedBy: t.decided_by ? s(t.decided_by) : null, decidedAt: t.decided_at ? s(t.decided_at) : null, decisionNote: t.decision_note ? s(t.decision_note) : null,
+      lines: (linesBy.get(s(t.id)) ?? []).map((l) => ({ productId: s(l.product_id), expected: n(l.expected), counted: n(l.counted) })),
+    })),
   };
 }
 

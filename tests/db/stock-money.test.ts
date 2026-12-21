@@ -7,7 +7,7 @@ import { profitForPeriod } from "@/lib/domain/profit";
 import { cashOnHand, expectedDrawer } from "@/lib/data/selectors";
 import { EMPTY_DB, loadTopics } from "@/lib/data/remote";
 import type { DB } from "@/lib/types";
-import { addCustomer, addProduct, call, loadDb, makeShop, product, saleInput, type TestShop } from "./helpers";
+import { addCustomer, addProduct, call, loadDb, makeShop, product, saleInput, type TestShop, stockTake } from "./helpers";
 
 let s: TestShop;
 beforeAll(async () => {
@@ -49,7 +49,7 @@ describe("adjustments and stock takes", () => {
   it("BUG-24: a stock-take shortage is a count movement at cost, and counts as a loss", async () => {
     const shop = await makeShop();
     const salt = await addProduct(shop, "Salt", 120, 80, 10);
-    await call(shop.owner, "record_stock_take", { p_lines: [{ product_id: salt, counted: 6 }] });
+    await stockTake(shop, [{ product_id: salt, counted: 6 }]);
     expect((await product(shop, salt)).stock).toBe(6);
     const { data: mv } = await shop.admin.from("stock_movements").select("type, qty, unit_cost_minor").eq("product_id", salt).neq("type", "opening");
     expect(mv!.map((m) => ({ ...m, unit_cost_minor: Number(m.unit_cost_minor) }))).toEqual([{ type: "count", qty: -4, unit_cost_minor: 80 }]);
@@ -93,7 +93,7 @@ describe("adjustments and stock takes", () => {
       await call(shop.owner, "void_sale", { p_id: sale.id, p_reason: "Wrong item" });
       await call(shop.owner, "adjust_stock", { p: { product_id: p, qty: -2, reason: "damaged", note: "" } });
       await call(shop.owner, "receive_stock", { p: { supplier_id: shop.supplierId, paid: false, items: [{ product_id: p, qty: 6, unit_cost_minor: 70 }] } });
-      await call(shop.owner, "record_stock_take", { p_lines: [{ product_id: p, counted: 21 }] });
+      await stockTake(shop, [{ product_id: p, counted: 21 }]);
       const check = async () => (await shop.admin.rpc("stock_ledger_mismatches", { p_shop: shop.shopId })).data as unknown[];
       expect(await check()).toEqual([]);
 
