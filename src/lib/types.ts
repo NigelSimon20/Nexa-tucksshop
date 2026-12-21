@@ -240,6 +240,8 @@ export interface CashMovement {
   amountMinor: number;
   kind: "sale" | "change" | "void" | "debt_payment" | "expense" | "supplier_payment" | "float" | "drop" | "petty_cash" | "over_short" | "refund";
   ref: string;
+  /** Why cash was added or taken out of the drawer. */
+  note: string;
 }
 
 export interface StockMovement {

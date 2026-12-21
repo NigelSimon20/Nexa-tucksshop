@@ -21,6 +21,7 @@ export default function BuyingPage() {
   const [receiving, setReceiving] = useState<string[] | null>(null);
   const [editing, setEditing] = useState<Supplier | "new" | null>(null);
   const [paying, setPaying] = useState<Supplier | null>(null);
+  const [returning, setReturning] = useState(false);
   const supplierName = (id: string) => db.suppliers.find((s) => s.id === id)?.name ?? "—";
   const reorder = db.products.filter((p) => p.stock <= p.reorderAt).sort((a, b) => a.stock - b.stock);
 
@@ -29,7 +30,14 @@ export default function BuyingPage() {
       <PageHeader
         title="Buying stock"
         subtitle={`Goods received, suppliers and what you owe them · You owe ${money(owedToSuppliers(db))}`}
-        actions={<Button onClick={() => setReceiving([])}>Receive stock</Button>}
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => setReturning(true)}>
+              Return to supplier
+            </Button>
+            <Button onClick={() => setReceiving([])}>Receive stock</Button>
+          </>
+        }
       />
       <Segmented options={TABS} value={tab} onChange={setTab} className="mb-4" />
 
@@ -106,6 +114,7 @@ export default function BuyingPage() {
         </Card>
       )}
 
+      {returning && <SupplierReturnModal onClose={() => setReturning(false)} />}
       {receiving && <ReceiveModal preselect={receiving} onClose={() => setReceiving(null)} />}
       {editing && <SupplierModal supplier={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
       {paying && (
@@ -249,6 +258,76 @@ function SupplierModal({ supplier, onClose }: { supplier: Supplier | null; onClo
             Cancel
           </Button>
           <Button onClick={() => void attempt(() => (name.trim() ? saveSupplier({ id: supplier?.id, name: name.trim(), phone }) : (() => { throw new Error("Enter a name"); })()), setError).then((ok) => ok && onClose())}>Save</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** Goods going back to a supplier: valued at average cost, taken off what you owe them. */
+function SupplierReturnModal({ onClose }: { onClose: () => void }) {
+  const { db, returnToSupplier } = useShop();
+  const [supplierId, setSupplierId] = useState(db.suppliers[0]?.id ?? "");
+  const [lines, setLines] = useState<{ productId: string; qty: string }[]>([{ productId: "", qty: "1" }]);
+  const [creditNote, setCreditNote] = useState("");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const product = (id: string) => db.products.find((p) => p.id === id);
+  const total = lines.reduce((t, l) => t + (Number(l.qty) || 0) * (product(l.productId)?.avgCostMinor ?? 0), 0);
+  const set = (i: number, patch: Partial<(typeof lines)[number]>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+
+  const save = () =>
+    void attempt(() => {
+      const items = lines.filter((l) => l.productId && Number(l.qty) > 0).map((l) => ({ productId: l.productId, qty: Number(l.qty) }));
+      if (!items.length) throw new Error("Add at least one item");
+      return returnToSupplier(supplierId, items, creditNote.trim(), note.trim());
+    }, setError).then((ok) => ok && onClose());
+
+  return (
+    <Modal open onClose={onClose} title="Return goods to a supplier" wide>
+      <div className="space-y-4">
+        <ErrorText error={error} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Supplier">
+            <Select value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+              {db.suppliers.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Supplier's credit note (optional)">
+            <Input value={creditNote} onChange={(e) => setCreditNote(e.target.value)} />
+          </Field>
+        </div>
+        {lines.map((l, i) => (
+          <div key={i} className="grid grid-cols-[1fr_6rem] gap-2">
+            <Select value={l.productId} onChange={(e) => set(i, { productId: e.target.value })} aria-label="Product">
+              <option value="">Choose a product…</option>
+              {db.products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.stock} in stock)
+                </option>
+              ))}
+            </Select>
+            <Input inputMode="numeric" value={l.qty} onChange={(e) => set(i, { qty: e.target.value.replace(/\D/g, "") })} aria-label="Quantity" className="text-right" />
+          </div>
+        ))}
+        <Button variant="link" onClick={() => setLines([...lines, { productId: "", qty: "1" }])}>
+          + Add another product
+        </Button>
+        <Field label="Note (optional)">
+          <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Damaged in delivery" />
+        </Field>
+        <p className="text-sm">
+          Value at average cost: <strong>{money(Math.round(total))}</strong>. This comes off what you owe the supplier, and the stock goes down.
+        </p>
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={save}>Record return</Button>
         </div>
       </div>
     </Modal>

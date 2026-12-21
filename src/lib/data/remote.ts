@@ -204,7 +204,7 @@ async function loadCash(sb: SupabaseClient): Promise<Pick<DB, "cashMovements">> 
   return {
     cashMovements: rows.map((r) => ({
       id: s(r.id), at: s(r.at), shiftId: r.shift_id ? s(r.shift_id) : null, currency: toCurrency(r.currency), amountMinor: n(r.amount_minor),
-      kind: s(r.kind) as DB["cashMovements"][number]["kind"], ref: s(r.ref),
+      kind: s(r.kind) as DB["cashMovements"][number]["kind"], ref: s(r.ref), note: s(r.note),
     })),
   };
 }

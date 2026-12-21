@@ -377,6 +377,10 @@ function useStoreValue() {
         ["products", "stock", "buying", "cash"],
       );
     },
+    /** Send goods back to a supplier: stock out at average cost, that value off what you owe them. */
+    async returnToSupplier(supplierId: string, items: { productId: string; qty: number }[], creditNote: string, note: string) {
+      await rpc("return_to_supplier", { p: { supplier_id: supplierId, credit_note: creditNote, note, items: items.map((i) => ({ product_id: i.productId, qty: i.qty })) } }, ["products", "stock", "buying"]);
+    },
     async saveSupplier(s: Omit<Supplier, "id" | "balanceMinor"> & { id?: string }) {
       await rpc("save_supplier", { p: { id: s.id ?? null, name: s.name, phone: s.phone } }, ["buying"]);
     },
@@ -415,6 +419,10 @@ function useStoreValue() {
     },
     async voidExpense(id: string, reason: string) {
       await rpc("void_expense", { p_id: id, p_reason: reason }, ["expenses", "cash"]);
+    },
+    /** Cash put into the drawer (float), taken out (drop) or paid out as petty cash. */
+    async cashDrawer(kind: "float" | "drop" | "petty_cash", currency: Currency, amountMinor: number, note: string) {
+      await rpc("cash_drawer", { p: { kind, currency, amount_minor: amountMinor, note } }, ["cash", "shifts"]);
     },
     async openShift(float: Record<Currency, number>) {
       await rpc("open_shift", { p_float_usd: float.USD, p_float_zwg: float.ZWG }, ["shifts"]);

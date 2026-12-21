@@ -268,3 +268,28 @@ describe("Returns: partial returns and refunds", () => {
     expect((await s.admin.from("customers").select("balance_minor").eq("id", c!.id).single()).data!.balance_minor).toBe(100);
   });
 });
+
+describe("Supplier returns and cash in/out", () => {
+  it("goods returned to a supplier leave stock at average cost and come off what you owe", async () => {
+    const s = await makeShop();
+    const oil = await addProduct(s, "Oil", 300, 150, 10);
+    await call(s.owner, "return_to_supplier", { p: { supplier_id: s.supplierId, credit_note: "CN-4", items: [{ product_id: oil, qty: 3 }] } });
+    const db = await loadDb(s);
+    expect(db.products.find((p) => p.id === oil)!.stock).toBe(7);
+    expect(db.suppliers[0]!.balanceMinor).toBe(-450);
+    expect(db.supplierLedger.map((l) => [l.kind, l.amountMinor])).toContainEqual(["return", -450]);
+    await expect(call(s.owner, "return_to_supplier", { p: { supplier_id: s.supplierId, items: [{ product_id: oil, qty: 8 }] } })).rejects.toThrow("Only 7");
+  });
+
+  it("cash added or taken out goes on the shift and into the expected drawer; cashiers need an open shift", async () => {
+    const s = await makeShop();
+    await expect(call(s.cashier, "cash_drawer", { p: { kind: "drop", currency: "USD", amount_minor: 500, note: "To safe" } })).rejects.toMatchObject({ code: "42501" });
+    await call(s.cashier, "open_shift", { p_float_usd: 1000, p_float_zwg: 0 });
+    await call(s.cashier, "cash_drawer", { p: { kind: "drop", currency: "USD", amount_minor: 600, note: "To safe" } });
+    await call(s.cashier, "cash_drawer", { p: { kind: "float", currency: "ZWG", amount_minor: 2000, note: "Change from owner" } });
+    await expect(call(s.cashier, "cash_drawer", { p: { kind: "petty_cash", currency: "USD", amount_minor: 50, note: "Bread" } })).rejects.toMatchObject({ code: "42501" });
+    const shift = await shiftOf(s);
+    const r = await call(s.cashier, "close_shift", { p: { shift_id: shift.id, counted_usd: 400, counted_zwg: 2000 } });
+    expect(r).toMatchObject({ status: "closed", expected_usd: 400, expected_zwg: 2000 });
+  });
+});

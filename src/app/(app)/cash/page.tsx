@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { ShiftModal } from "@/components/till/ShiftModal";
-import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, StatCard, Table, Td, attempt } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, StatCard, Table, Td, attempt } from "@/components/ui";
 import { can, useShop } from "@/lib/data/store";
 import { cashOnHand, expectedDrawer, userName } from "@/lib/data/selectors";
-import { dateTime, money } from "@/lib/format";
+import { dateTime, money, parseMoney } from "@/lib/format";
 import type { CashMovement, Currency, Shift } from "@/lib/types";
 
 const KIND_LABEL: Record<CashMovement["kind"], string> = {
@@ -15,8 +15,8 @@ const KIND_LABEL: Record<CashMovement["kind"], string> = {
   debt_payment: "Debt collected",
   expense: "Expense",
   supplier_payment: "Supplier paid",
-  float: "Float",
-  drop: "Cash drop",
+  float: "Cash added",
+  drop: "Cash taken out",
   petty_cash: "Petty cash",
   over_short: "Cash over/short",
   refund: "Refund (return)",
@@ -24,6 +24,7 @@ const KIND_LABEL: Record<CashMovement["kind"], string> = {
 
 export default function CashPage() {
   const { db, me, explainShift, approveShift } = useShop();
+  const [drawer, setDrawer] = useState(false);
   const [view, setView] = useState<Shift | null>(null);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +54,16 @@ export default function CashPage() {
       <PageHeader
         title="Cash & shifts"
         subtitle="Till shifts, cash-ups and money taken out of the drawer"
-        actions={<Button onClick={() => setShiftModal(true)}>{myOpen ? "Close my shift" : "Open shift"}</Button>}
+        actions={
+          <>
+            {(manager || myOpen) && (
+              <Button variant="secondary" onClick={() => setDrawer(true)}>
+                Cash in / out
+              </Button>
+            )}
+            <Button onClick={() => setShiftModal(true)}>{myOpen ? "Close my shift" : "Open shift"}</Button>
+          </>
+        }
       />
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {manager && (
@@ -99,7 +109,10 @@ export default function CashPage() {
               {recent.map((m) => (
                 <tr key={m.id}>
                   <Td className="whitespace-nowrap">{dateTime(m.at)}</Td>
-                  <Td>{KIND_LABEL[m.kind]}</Td>
+                  <Td>
+                    {KIND_LABEL[m.kind]}
+                    {m.note && <span className="text-slate-500"> · {m.note}</span>}
+                  </Td>
                   <Td>{m.ref}</Td>
                   <Td className={`text-right tabular ${m.amountMinor < 0 ? "text-red-600" : ""}`}>{m.currency === "USD" ? money(m.amountMinor) : ""}</Td>
                   <Td className={`text-right tabular ${m.amountMinor < 0 ? "text-red-600" : ""}`}>{m.currency === "ZWG" ? money(m.amountMinor, "ZWG") : ""}</Td>
@@ -161,6 +174,7 @@ export default function CashPage() {
           <p className="mt-3 text-xs text-slate-500">Expected = float + the shift&apos;s cash movements (cash sales less change, debts collected in cash, cash paid out). EcoCash, card and bank payments never count as drawer cash.</p>
         </Modal>
       )}
+      {drawer && <DrawerModal manager={manager} onClose={() => setDrawer(false)} />}
       {shiftModal && <ShiftModal shift={myOpen} onClose={() => setShiftModal(false)} />}
     </div>
   );
@@ -170,4 +184,54 @@ function ShiftStatus({ shift }: { shift: Shift }) {
   if (shift.status === "open") return <Badge tone="blue">Open</Badge>;
   if (shift.status === "closed") return <Badge>Closed</Badge>;
   return <Badge tone="amber">{shift.differenceReason ? "Awaiting approval" : "Awaiting reason"}</Badge>;
+}
+
+/** Cash added to the drawer, taken out of it, or paid out as petty cash, with a note. */
+function DrawerModal({ manager, onClose }: { manager: boolean; onClose: () => void }) {
+  const { cashDrawer } = useShop();
+  const [kind, setKind] = useState<"float" | "drop" | "petty_cash">("drop");
+  const [currency, setCurrency] = useState<Currency>("USD");
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const save = () =>
+    void attempt(() => {
+      const minor = parseMoney(amount);
+      if (Number.isNaN(minor) || minor <= 0) throw new Error("Enter an amount like 10 or 10.50");
+      return cashDrawer(kind, currency, minor, note.trim());
+    }, setError).then((ok) => ok && onClose());
+  return (
+    <Modal open onClose={onClose} title="Cash in or out of the drawer">
+      <div className="space-y-4">
+        <ErrorText error={error} />
+        <Field label="What is it?">
+          <Select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+            <option value="drop">Taking cash out (to the safe or the bank)</option>
+            <option value="float">Adding cash (float or change)</option>
+            {manager && <option value="petty_cash">Petty cash paid out</option>}
+          </Select>
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Currency">
+            <Select value={currency} onChange={(e) => setCurrency(e.target.value as Currency)}>
+              <option value="USD">USD</option>
+              <option value="ZWG">ZiG</option>
+            </Select>
+          </Field>
+          <Field label="Amount">
+            <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          </Field>
+        </div>
+        <Field label="Note" hint={kind === "petty_cash" ? "Money spent on the business is better recorded as an expense paid in cash." : undefined}>
+          <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Banked at CBZ" />
+        </Field>
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={save}>Save</Button>
+        </div>
+      </div>
+    </Modal>
+  );
 }
