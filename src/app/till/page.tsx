@@ -1,5 +1,6 @@
 "use client";
 
+import { syncStatus } from "@/lib/domain/sync";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -223,6 +224,7 @@ export default function TillPage() {
     </div>
   );
 
+  const sync = syncStatus({ pending: store.outbox.pending, failed: store.outbox.failed.length, online, remote: store.supabase });
   return (
     <div className="flex h-dvh flex-col bg-slate-100">
       <header className="flex items-center justify-between gap-3 bg-navy-950 px-4 py-2.5 text-white">
@@ -236,12 +238,13 @@ export default function TillPage() {
           </div>
         </div>
         <div className="flex items-center gap-3 text-sm sm:gap-5">
-          <span className="hidden rounded-full bg-white/10 px-3 py-1 sm:inline" role="status">
-            {store.outbox.pending
-              ? `${online ? "" : "Offline · "}${store.outbox.pending} sale${store.outbox.pending === 1 ? "" : "s"} waiting to upload`
-              : online
-                ? "All saved"
-                : "Offline · new sales are kept on this device"}
+          <span
+            role="status"
+            title={sync.label}
+            className={cn("rounded-full px-2.5 py-1 text-xs sm:px-3 sm:text-sm", sync.tone === "error" ? "bg-red-500/90" : sync.tone === "waiting" ? "bg-amber-500/80 text-navy-950" : "bg-white/10")}
+          >
+            <span className="sm:hidden">{sync.short}</span>
+            <span className="hidden sm:inline">{sync.label}</span>
           </span>
           <button onClick={() => setShowShift(true)} className="hover:underline">
             {shift ? "Close shift" : "Open shift"}
@@ -397,7 +400,10 @@ export default function TillPage() {
 
       <Modal open={pickCustomer} onClose={() => setPickCustomer(false)} title="Choose customer">
         <ul className="divide-y divide-slate-100">
-          {db.customers.map((c) => (
+          {db.customers.map((c) => {
+            const over = c.creditLimitMinor > 0 && c.balanceMinor >= c.creditLimitMinor;
+            const near = !over && c.creditLimitMinor > 0 && c.balanceMinor >= c.creditLimitMinor * 0.8;
+            return (
             <li key={c.id}>
               <button
                 className="flex w-full items-center justify-between py-3 text-left hover:bg-slate-50"
@@ -411,12 +417,16 @@ export default function TillPage() {
                   <span className="text-sm text-slate-500">{c.phone}</span>
                 </span>
                 <span className="text-right text-sm">
-                  <span className="block">Owes {money(c.balanceMinor)}</span>
+                  <span className={cn("block", over && "font-semibold text-red-700")}>Owes {money(c.balanceMinor)}</span>
                   <span className="text-slate-500">Limit {money(c.creditLimitMinor)}</span>
+                  {over && <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-xs font-semibold text-red-800">Over limit</span>}
+                  {c.creditLimitMinor === 0 && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-700">No credit</span>}
+                  {near && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800">Near limit</span>}
                 </span>
               </button>
             </li>
-          ))}
+            );
+          })}
         </ul>
         <p className="mt-3 text-sm text-slate-500">
           Add new customers on the{" "}
