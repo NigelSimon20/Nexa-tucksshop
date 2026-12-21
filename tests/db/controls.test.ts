@@ -240,3 +240,31 @@ describe("SEC-8: audit log", () => {
     expect(error?.message).toContain("cannot be changed");
   });
 });
+
+describe("Returns: partial returns and refunds", () => {
+  it("refunds a line's share of what was paid, puts stock back, and takes it off revenue and cost", async () => {
+    const s = await makeShop();
+    const bread = await addProduct(s, "Bread", 100, 80, 10);
+    // 3 bread with a 0.30 discount: paid 2.70
+    const sale = await call<{ id: string }>(s.owner, "complete_sale", { p: saleInput([[bread, 3]], [{ method_id: s.method["cash-usd"]!, amount_minor: 270 }], { discount_minor: 30 }) });
+    await expect(call(s.cashier, "return_sale", { p: { sale_id: sale.id, lines: [{ line: 1, qty: 1 }], reason: "Stale", refund_method_id: s.method["cash-usd"] } })).rejects.toMatchObject({ code: "42501" });
+    await call(s.owner, "return_sale", { p: { sale_id: sale.id, lines: [{ line: 1, qty: 2 }], reason: "Stale", refund_method_id: s.method["cash-zwg"] } });
+    await expect(call(s.owner, "return_sale", { p: { sale_id: sale.id, lines: [{ line: 1, qty: 2 }], reason: "Again", refund_method_id: s.method["cash-usd"] } })).rejects.toThrow("Only 1 of Bread");
+
+    const db = await loadDb(s);
+    expect(db.returns[0]).toMatchObject({ refundUsdMinor: 180, refundCurrency: "ZWG", refundMinor: 4815, costMinor: 160 });
+    expect(db.products.find((p) => p.id === bread)!.stock).toBe(9);
+    expect(cashOnHand(db)).toEqual({ USD: 270, ZWG: -4815 });
+    const pl = profitForPeriod(db, { from: s.today, to: s.today });
+    expect([pl.summary.revenue, pl.returnsValue, pl.summary.cost, pl.returnsCost, pl.gross]).toEqual([270, 180, 240, 160, 270 - 180 - (240 - 160)]);
+  });
+
+  it("a credit sale's return can come off the customer's account", async () => {
+    const s = await makeShop();
+    const bread = await addProduct(s, "Bread", 100, 80, 10);
+    const { data: c } = await s.admin.from("customers").insert({ shop_id: s.shopId, name: "Mai Ruvimbo", credit_limit_minor: 3000 }).select("id").single();
+    const sale = await call<{ id: string }>(s.owner, "complete_sale", { p: saleInput([[bread, 2]], [], { customer_id: c!.id, allow_credit: true }) });
+    await call(s.owner, "return_sale", { p: { sale_id: sale.id, lines: [{ line: 1, qty: 1 }], reason: "Wrong item", refund_method_id: null } });
+    expect((await s.admin.from("customers").select("balance_minor").eq("id", c!.id).single()).data!.balance_minor).toBe(100);
+  });
+});

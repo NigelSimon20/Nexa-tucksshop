@@ -19,6 +19,7 @@ const KIND_LABEL: Record<CashMovement["kind"], string> = {
   drop: "Cash drop",
   petty_cash: "Petty cash",
   over_short: "Cash over/short",
+  refund: "Refund (return)",
 };
 
 export default function CashPage() {

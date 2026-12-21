@@ -319,6 +319,10 @@ function useStoreValue() {
     async voidSale(id: string, reason: string) {
       await rpc("void_sale", { p_id: id, p_reason: reason }, ["sales", "products", "customers", "cash"]);
     },
+    /** Take back some of a sale's items; refundMethodId null = take it off the customer's account. */
+    async returnSale(saleId: string, lines: { line: number; qty: number }[], reason: string, refundMethodId: string | null) {
+      await rpc("return_sale", { p: { sale_id: saleId, lines, reason, refund_method_id: refundMethodId } }, ["sales", "products", "stock", "customers", "cash"]);
+    },
     async holdCart(lines: CartLine[], label: string) {
       await rpc("hold_cart", { p_lines: lines, p_label: label }, ["held"]);
     },

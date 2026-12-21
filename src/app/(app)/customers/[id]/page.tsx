@@ -19,7 +19,7 @@ export default function CustomerStatementPage({ params }: { params: Promise<{ id
   const rows = entries.map((e, i) => ({ ...e, balance: entries.slice(0, i + 1).reduce((t, x) => t + x.amountMinor, 0) }));
 
   const share = () => {
-    const lines = rows.slice(-10).map((r) => `${dateTime(r.at)}  ${r.kind === "sale" ? "Bought" : "Paid"} ${money(Math.abs(r.amountMinor))}`);
+    const lines = rows.slice(-10).map((r) => `${dateTime(r.at)}  ${r.kind === "sale" ? "Bought" : r.kind === "return" ? "Returned" : "Paid"} ${money(Math.abs(r.amountMinor))}`);
     const text = `${db.shop.name}\nStatement for ${c.name}\n${lines.join("\n")}\nBalance owing: ${money(c.balanceMinor)}`;
     window.open(`https://wa.me/${c.phone.replace(/^0/, "263").replace(/\s/g, "")}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
   };
@@ -64,6 +64,10 @@ export default function CustomerStatementPage({ params }: { params: Promise<{ id
                       <Link href={`/sales/${sale.id}`} className="hover:underline">
                         {r.ref} · {sale.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}
                       </Link>
+                    ) : r.kind === "return" ? (
+                      `Items returned · ${r.ref}`
+                    ) : r.kind === "opening" ? (
+                      `Balance brought forward`
                     ) : (
                       paymentLabel(r)
                     )}

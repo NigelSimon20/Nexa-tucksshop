@@ -154,7 +154,11 @@ function build(db: DB, key: string, range: { from: string; to: string }, cashier
         rows: [
           { cells: ["Sales revenue (after discounts and voids)", money(s.revenue)], bold: true },
           { cells: ["Cost of goods sold", money(-s.cost)], negative: true },
-          { cells: ["Gross profit", money(s.gross)], bold: true },
+          ...(pl.returnsValue ? [
+            { cells: ["Returns (refunded to customers)", money(-pl.returnsValue)], negative: true },
+            { cells: ["Cost of goods returned to stock", money(pl.returnsCost)] },
+          ] : []),
+          { cells: ["Gross profit", money(pl.gross)], bold: true },
           ...pl.expensesByCategory.map(([c, v]) => ({ cells: [`Expense: ${c}`, money(-v)], negative: true })),
           ...pl.losses.map((l) => ({ cells: [`Stock loss: ${LOSS_LABEL[l.reason]}`, money(l.valueMinor)], negative: l.valueMinor < 0 })),
           ...(pl.costCorrections ? [{ cells: ["Stock revaluation (cost corrections)", money(pl.costCorrections)], negative: pl.costCorrections < 0 }] : []),

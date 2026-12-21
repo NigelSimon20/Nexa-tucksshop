@@ -283,6 +283,7 @@ export function createSeed(now = new Date()): DB {
     receipts,
     paymentMethods: PAYMENT_METHODS,
     sales,
+    returns: [],
     expenses,
     expenseCategories: ["Rent", "Electricity", "Transport", "Wages", "Repairs", "Council levy", "Other"],
     // Shifts from before blind cash-ups (BUG-09) carry no reason or approval.

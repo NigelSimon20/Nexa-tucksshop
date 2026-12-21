@@ -13,6 +13,7 @@ type NavItem = { href: string; label: string; icon: keyof typeof Icons; need?: "
 const NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: "home", need: "manage" },
   { href: "/sales", label: "Sales", icon: "receipt" },
+  { href: "/returns", label: "Returns", icon: "receipt", need: "manage" },
   { href: "/products", label: "Products", icon: "box", need: "manage" },
   { href: "/stock", label: "Stock", icon: "chart", need: "manage" },
   { href: "/count", label: "Stock count", icon: "box" },

@@ -26,3 +26,15 @@ describe("BUG-09: approved cash-up differences", () => {
     expect(profitForPeriod(db, RANGE, CASHIER.id).cashOverShort).toBe(0);
   });
 });
+
+describe("Returns in the P&L", () => {
+  it("take the refund off revenue and the returned goods' cost off cost of goods, for the sale's cashier", () => {
+    const sale = { id: "s1", number: "S-1", at: AT, cashierId: CASHIER.id, customerId: null, items: [{ productId: "b", name: "Bread", qty: 3, unitPriceMinor: 100, unitCostMinor: 80 }], discountMinor: 0, totalMinor: 300, payments: [], changeMinor: 0, changeCurrency: "USD" as const, creditMinor: 0, rate: 26.75, status: "completed" as const };
+    const ret = { id: "r1", number: "RT-1", saleId: "s1", at: AT, reason: "Stale", refundMethod: "Cash (USD)", refundCurrency: "USD" as const, refundMinor: 100, refundUsdMinor: 100, costMinor: 80, userId: "u-owner", lines: [] };
+    const db = makeDb({ sales: [sale], returns: [ret] });
+    const pl = profitForPeriod(db, RANGE);
+    expect([pl.summary.gross, pl.returnsValue, pl.returnsCost, pl.gross, pl.net]).toEqual([60, 100, 80, 40, 40]);
+    expect(profitForPeriod(db, RANGE, CASHIER.id).gross).toBe(40);
+    expect(profitForPeriod(db, RANGE, "someone-else").returnsValue).toBe(0);
+  });
+});

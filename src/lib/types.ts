@@ -63,7 +63,7 @@ export interface CustomerLedgerEntry extends PaymentDetails {
   id: string;
   customerId: string;
   at: string;
-  kind: "sale" | "payment";
+  kind: "opening" | "sale" | "payment" | "return";
   ref: string;
   amountMinor: number; // USD: + increases what they owe, - reduces it
 }
@@ -133,6 +133,10 @@ export interface SalePayment {
 }
 
 export interface SaleItem {
+  /** sale_items.line, 1-based; returns refer to it. */
+  line?: number;
+  /** sale_items.id */
+  id?: string;
   productId: string;
   name: string;
   qty: number;
@@ -159,6 +163,25 @@ export interface Sale {
   /** Who voided it and when (BUG-26). */
   voidedBy?: string;
   voidedAt?: string;
+}
+
+/** Items taken back from a sale, and the money paid back for them. */
+export interface SaleReturn {
+  id: string;
+  number: string;
+  saleId: string;
+  at: string;
+  reason: string;
+  /** A payment method's name, or "Customer account". */
+  refundMethod: string;
+  refundCurrency: Currency;
+  refundMinor: number;
+  /** USD taken off revenue. */
+  refundUsdMinor: number;
+  /** Cost of the goods that came back, taken off cost of goods. */
+  costMinor: number;
+  userId: string;
+  lines: { saleItemId: string; productId: string; qty: number; valueMinor: number }[];
 }
 
 export interface Expense {
@@ -215,7 +238,7 @@ export interface CashMovement {
   shiftId: string | null;
   currency: Currency;
   amountMinor: number;
-  kind: "sale" | "change" | "void" | "debt_payment" | "expense" | "supplier_payment" | "float" | "drop" | "petty_cash" | "over_short";
+  kind: "sale" | "change" | "void" | "debt_payment" | "expense" | "supplier_payment" | "float" | "drop" | "petty_cash" | "over_short" | "refund";
   ref: string;
 }
 
@@ -223,7 +246,7 @@ export interface StockMovement {
   id: string;
   productId: string;
   at: string;
-  type: "opening" | "sale" | "receipt" | "adjustment" | "count" | "void";
+  type: "opening" | "sale" | "receipt" | "adjustment" | "count" | "void" | "return" | "supplier_return";
   qty: number; // + in, - out
   /** Cost of each unit when it moved, USD cents. Losses are valued at this, never at today's cost. */
   unitCostMinor: number | null;
@@ -378,6 +401,7 @@ export interface DB {
   receipts: GoodsReceipt[];
   paymentMethods: PaymentMethod[];
   sales: Sale[];
+  returns: SaleReturn[];
   expenses: Expense[];
   expenseCategories: string[];
   shifts: Shift[];

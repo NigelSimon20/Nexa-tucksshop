@@ -38,7 +38,7 @@ export default function DashboardPage() {
   const recent = [...s.sales].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);
 
   const whatsapp = () => {
-    const text = `${db.shop.name} — ${range.from} to ${range.to}\nSales: ${money(s.revenue)} (${s.count} sales)\nGross profit: ${money(s.gross)}\nExpenses: ${money(profit.expenses)}\nStock losses: ${money(profit.lossValue)}\nNet: ${money(profit.net)}`;
+    const text = `${db.shop.name} — ${range.from} to ${range.to}\nSales: ${money(s.revenue)} (${s.count} sales)\nGross profit: ${money(profit.gross)}\nExpenses: ${money(profit.expenses)}\nStock losses: ${money(profit.lossValue)}\nNet: ${money(profit.net)}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
   };
 
@@ -63,7 +63,12 @@ export default function DashboardPage() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Sales" value={money(s.revenue)} sub={`${s.count} transactions · avg ${money(s.avg)}`} />
-        <StatCard label="Gross profit" value={money(s.gross)} tone="green" sub={`${pct(s.margin)} margin · cost of goods ${money(s.cost)}`} />
+        <StatCard
+          label="Gross profit"
+          value={money(profit.gross)}
+          tone="green"
+          sub={profit.returnsValue ? `After ${money(profit.returnsValue)} of returns` : `${pct(s.margin)} margin · cost of goods ${money(s.cost)}`}
+        />
         <StatCard label="Expenses" value={money(profit.expenses)} sub={cashier ? "Not split by cashier" : `Stock losses ${money(profit.lossValue)}`} />
         <StatCard
           label="Net operating profit"

@@ -6,6 +6,8 @@ import { Receipt } from "@/components/Receipt";
 import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Table, Td, attempt } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
 import { canVoid } from "@/lib/domain/actions";
+import { ReturnModal, returnable } from "@/components/sales/ReturnModal";
+import { can } from "@/lib/data/store";
 import { userName } from "@/lib/data/selectors";
 import { dateLong, dateTime, money } from "@/lib/format";
 
@@ -14,6 +16,7 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
   const { db, me, voidSale } = useShop();
   const sale = db.sales.find((s) => s.id === id);
   const [voiding, setVoiding] = useState(false);
+  const [returning, setReturning] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -47,6 +50,11 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
             <Button variant="secondary" onClick={() => window.print()}>
               Print
             </Button>
+            {sale.status === "completed" && can(me?.role, "manage") && returnable(sale, db.returns).some((l) => l.left > 0) && (
+              <Button variant="secondary" onClick={() => setReturning(true)}>
+                Return items
+              </Button>
+            )}
             {canVoid(sale, me) && (
               <Button variant="danger" onClick={() => setVoiding(true)}>
                 Void sale
@@ -83,6 +91,27 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
               </div>
             </div>
           </Card>
+          {db.returns.some((r) => r.saleId === sale.id) && (
+            <Card title="Returns">
+              <Table head={["Return", "When", "Items", "Refund", "Reason"]}>
+                {db.returns
+                  .filter((r) => r.saleId === sale.id)
+                  .map((r) => (
+                    <tr key={r.id}>
+                      <Td className="font-medium">{r.number}</Td>
+                      <Td>
+                        {dateTime(r.at)} · {userName(db, r.userId)}
+                      </Td>
+                      <Td>{r.lines.map((l) => `${l.qty} × ${sale.items.find((i) => i.id === l.saleItemId)?.name ?? ""}`).join(", ")}</Td>
+                      <Td className="tabular">
+                        {money(r.refundMinor, r.refundCurrency)} <span className="text-xs text-slate-500">{r.refundMethod}</span>
+                      </Td>
+                      <Td>{r.reason}</Td>
+                    </tr>
+                  ))}
+              </Table>
+            </Card>
+          )}
           <Card title="Payments">
             <Table head={["Method", "Reference", "Amount"]} align={["left", "left", "right"]}>
               {sale.payments.map((p, i) => (
@@ -114,6 +143,7 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
         </div>
       </div>
 
+      {returning && <ReturnModal sale={sale} onClose={() => setReturning(false)} />}
       <Modal open={voiding} onClose={() => setVoiding(false)} title={`Void ${sale.number}?`}>
         <div className="space-y-4">
           <p className="text-sm text-slate-600">Stock goes back on the shelf and any credit is taken off the customer&apos;s account. Hand back the money yourself.</p>

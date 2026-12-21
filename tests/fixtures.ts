@@ -41,6 +41,7 @@ export function makeDb(over: Partial<DB> = {}): DB {
     receipts: [],
     paymentMethods: Object.values(METHODS),
     sales: [],
+    returns: [],
     expenses: [],
     expenseCategories: ["Rent", "Transport", "Electricity"],
     shifts: [],

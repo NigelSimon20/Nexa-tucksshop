@@ -41,19 +41,30 @@ export function profitForPeriod(db: DB, range: Range, cashierId?: string) {
   const losses: LossLine[] = [...byReason].map(([reason, v]) => ({ reason, valueMinor: Math.round(v) })).filter((l) => l.valueMinor !== 0);
   const lossValue = losses.reduce((t, l) => t + l.valueMinor, 0);
   const costCorrections = db.costCorrections.filter((c) => inRange(c.at)).reduce((t, c) => t + c.valueMinor, 0);
+  // Returns: less revenue and less cost of goods, on the day of the return. With a cashier filter,
+  // a return counts against the cashier who made the sale.
+  const saleCashier = new Map(db.sales.map((x) => [x.id, x.cashierId]));
+  const returns = db.returns.filter((r) => inRange(r.at) && (!cashierId || saleCashier.get(r.saleId) === cashierId));
+  const returnsValue = returns.reduce((t, r) => t + r.refundUsdMinor, 0);
+  const returnsCost = Math.round(returns.reduce((t, r) => t + r.costMinor, 0));
+  const gross = s.gross - returnsValue + returnsCost;
   // BUG-09: approved cash-up differences, on the day they were approved.
   const cashOverShort = db.shifts.filter((x) => x.approvedAt && inRange(x.approvedAt)).reduce((t, x) => t + x.overShortUsdMinor, 0);
 
   const shopWide = !cashierId;
   return {
     summary: s,
+    returnsValue,
+    returnsCost,
+    /** Gross profit after returns. */
+    gross,
     expenses: shopWide ? s.expenses : 0,
     expensesByCategory: shopWide ? [...cats] : [],
     losses: shopWide ? losses : [],
     lossValue: shopWide ? lossValue : 0,
     costCorrections: shopWide ? costCorrections : 0,
     cashOverShort: shopWide ? cashOverShort : 0,
-    net: s.gross - (shopWide ? s.expenses - lossValue - costCorrections - cashOverShort : 0),
+    net: gross - (shopWide ? s.expenses - lossValue - costCorrections - cashOverShort : 0),
   };
 }
 

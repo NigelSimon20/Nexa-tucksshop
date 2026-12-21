@@ -78,14 +78,17 @@ async function loadProducts(sb: SupabaseClient): Promise<Pick<DB, "products" | "
   return { products, categories: [...new Set(products.map((p) => p.category))].sort() };
 }
 
-async function loadSales(sb: SupabaseClient): Promise<Pick<DB, "sales">> {
-  const [sales, items, pays] = await Promise.all([all(sb, "sales", "at"), all(sb, "sale_items_v", "line"), all(sb, "sale_payments", "line")]);
+async function loadSales(sb: SupabaseClient): Promise<Pick<DB, "sales" | "returns">> {
+  const [sales, items, pays, rets, retLines] = await Promise.all([
+    all(sb, "sales", "at"), all(sb, "sale_items_v", "line"), all(sb, "sale_payments", "line"), all(sb, "sale_returns", "at", false), all(sb, "sale_return_lines"),
+  ]);
+  const retLinesBy = groupBy(retLines, (l) => s(l.return_id));
   const itemsBy = groupBy(items, (i) => s(i.sale_id));
   const paysBy = groupBy(pays, (p) => s(p.sale_id));
   return {
     sales: sales.map((r): Sale => ({
       id: s(r.id), number: s(r.number), at: s(r.at), cashierId: s(r.cashier_id), customerId: r.customer_id ? s(r.customer_id) : null,
-      items: (itemsBy.get(s(r.id)) ?? []).map((i) => ({ productId: s(i.product_id), name: s(i.name), qty: n(i.qty), unitPriceMinor: n(i.unit_price_minor), unitCostMinor: n(i.unit_cost_minor) })),
+      items: (itemsBy.get(s(r.id)) ?? []).map((i) => ({ id: s(i.id), line: n(i.line), productId: s(i.product_id), name: s(i.name), qty: n(i.qty), unitPriceMinor: n(i.unit_price_minor), unitCostMinor: n(i.unit_cost_minor) })),
       discountMinor: n(r.discount_minor), totalMinor: n(r.total_minor),
       payments: (paysBy.get(s(r.id)) ?? []).map((p) => ({
         methodId: s(p.method_id), methodName: s(p.method_name), kind: s(p.kind) as PaymentKind, currency: toCurrency(p.currency), amountMinor: n(p.amount_minor),
@@ -94,6 +97,11 @@ async function loadSales(sb: SupabaseClient): Promise<Pick<DB, "sales">> {
       changeMinor: n(r.change_minor), changeCurrency: toCurrency(r.change_currency), creditMinor: n(r.credit_minor), rate: n(r.rate),
       status: s(r.status) as Sale["status"], ...(r.void_reason ? { voidReason: s(r.void_reason) } : {}),
       ...(r.voided_by ? { voidedBy: s(r.voided_by) } : {}), ...(r.voided_at ? { voidedAt: s(r.voided_at) } : {}),
+    })),
+    returns: rets.map((r) => ({
+      id: s(r.id), number: s(r.number), saleId: s(r.sale_id), at: s(r.at), reason: s(r.reason), refundMethod: s(r.refund_method),
+      refundCurrency: toCurrency(r.refund_currency), refundMinor: n(r.refund_minor), refundUsdMinor: n(r.refund_usd_minor), costMinor: n(r.cost_minor), userId: s(r.created_by),
+      lines: (retLinesBy.get(s(r.id)) ?? []).map((l) => ({ saleItemId: s(l.sale_item_id), productId: s(l.product_id), qty: n(l.qty), valueMinor: n(l.value_minor) })),
     })),
   };
 }
@@ -110,7 +118,7 @@ async function loadCustomers(sb: SupabaseClient): Promise<Pick<DB, "customers" |
   return {
     customers: cs.map((c) => ({ id: s(c.id), name: s(c.name), phone: s(c.phone), creditLimitMinor: n(c.credit_limit_minor), balanceMinor: n(c.balance_minor), lastPaymentAt: c.last_payment_at ? s(c.last_payment_at) : null })),
     customerLedger: ledger.map((l) => ({
-      id: s(l.id), customerId: s(l.customer_id), at: s(l.at), kind: s(l.kind) as "sale" | "payment", ref: s(l.ref), amountMinor: n(l.amount_minor),
+      id: s(l.id), customerId: s(l.customer_id), at: s(l.at), kind: s(l.kind) as DB["customerLedger"][number]["kind"], ref: s(l.ref), amountMinor: n(l.amount_minor),
       ...paymentDetails(l),
     })),
   };
@@ -259,7 +267,7 @@ const LOADERS: Record<Topic, (sb: SupabaseClient, shopId: string) => Promise<Par
 
 export const EMPTY_DB: Omit<DB, "shop" | "settings"> = {
   version: 0, users: [], products: [], categories: [], customers: [], customerLedger: [], suppliers: [], supplierLedger: [], receipts: [],
-  paymentMethods: [], sales: [], expenses: [], expenseCategories: [], shifts: [], movements: [], cashMovements: [], adjustments: [], costCorrections: [], priceHistory: [],
+  paymentMethods: [], sales: [], returns: [], expenses: [], expenseCategories: [], shifts: [], movements: [], cashMovements: [], adjustments: [], costCorrections: [], priceHistory: [],
   stockTakes: [], rates: [], notifications: [], subscriptionPayments: [], held: [], platformShops: [], audit: [], counters: {},
 };
 
