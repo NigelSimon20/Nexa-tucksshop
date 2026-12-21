@@ -23,12 +23,12 @@ export default function NotificationsPage() {
             {list.map((n) => {
               const [label, tone] = LABEL[n.kind];
               return (
-                <li key={n.id} className={cn("flex items-start gap-3 px-4 py-3", !n.read && "bg-brand-50/50")}>
+                <li key={n.id} className={cn("flex items-start gap-3 px-4 py-3", !n.read && "bg-brand-50/50", n.resolvedAt && "text-slate-500")}>
                   <span className={cn("mt-2 h-2 w-2 shrink-0 rounded-full", n.read ? "bg-transparent" : "bg-brand-600")} />
                   <div className="flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium">{n.title}</span>
-                      <Badge tone={tone}>{label}</Badge>
+                      {n.resolvedAt ? <Badge tone="green">Back in stock</Badge> : <Badge tone={tone}>{label}</Badge>}
                     </div>
                     <p className="text-sm text-slate-600">{n.body}</p>
                     <p className="mt-0.5 text-xs text-slate-400">{dateTime(n.at)}</p>

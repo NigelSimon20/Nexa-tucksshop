@@ -322,6 +322,9 @@ export interface Notification {
   body: string;
   read: boolean;
   href?: string;
+  /** Stock alerts: the product, and when stock rose back above its reorder level (BUG-28). */
+  productId?: string;
+  resolvedAt?: string | null;
 }
 
 export interface SubscriptionPayment {

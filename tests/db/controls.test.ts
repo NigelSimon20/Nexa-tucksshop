@@ -219,6 +219,26 @@ describe("BUG-19/31: the console counts completed sales only", () => {
   });
 });
 
+describe("BUG-28: stock alerts follow every stock change", () => {
+  it("one alert per product; resolved when stock rises above the reorder level, by any route", async () => {
+    const s = await makeShop();
+    const p = await addProduct(s, "Bread", 100, 80, 6, { reorder_at: 5 });
+    const alerts = async () => (await s.admin.from("notifications").select("kind, body, read, resolved_at").eq("product_id", p).order("at")).data!;
+    const sell = (qty: number) => call(s.owner, "complete_sale", { p: saleInput([[p, qty]], [{ method_id: s.method["cash-usd"]!, amount_minor: 100 * qty }]) });
+    expect(await alerts()).toEqual([]);
+    await sell(1);
+    await sell(1);
+    expect(await alerts()).toMatchObject([{ kind: "low_stock", body: "4 left (reorder at 5).", resolved_at: null }]);
+    // A manual change of the reorder level is a stock change too.
+    await s.admin.from("products").update({ reorder_at: 2 }).eq("id", p);
+    expect((await alerts())[0]!.resolved_at).not.toBeNull();
+    await sell(4);
+    const now = await alerts();
+    expect(now).toHaveLength(2);
+    expect(now[1]).toMatchObject({ kind: "out_of_stock", read: false, resolved_at: null });
+  });
+});
+
 describe("SEC-8: audit log", () => {
   it("records voids, price changes, the rate, staff changes, payments and settings, with who did them", async () => {
     const s = await makeShop();

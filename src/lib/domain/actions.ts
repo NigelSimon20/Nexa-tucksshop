@@ -37,6 +37,23 @@ export function normaliseRef(ref: string | null | undefined): string {
   return (ref ?? "").trim().toUpperCase().replace(/\s+/g, "");
 }
 
+/**
+ * BUG-28, as the database's _stock_alert_sync: at most one open alert per product, kept up to date while
+ * stock is at or below the reorder level, and resolved once it rises above it.
+ */
+export function syncStockAlert(d: DB, p: Product, at: string): void {
+  const open = d.notifications.find((n) => n.productId === p.id && !n.resolvedAt);
+  if (p.active && p.stock <= p.reorderAt) {
+    const kind = p.stock <= 0 ? "out_of_stock" : "low_stock";
+    const fields = { kind, title: p.stock <= 0 ? `${p.name} is out of stock` : `${p.name} is running low`, body: `${Math.max(0, p.stock)} left (reorder at ${p.reorderAt}).` } as const;
+    if (!open) d.notifications.unshift({ id: `alert-${p.id}-${at}`, at, read: false, href: "/stock", productId: p.id, ...fields });
+    else {
+      const worse = open.kind === "low_stock" && kind === "out_of_stock";
+      Object.assign(open, fields, worse ? { read: false, at } : {});
+    }
+  } else if (open) Object.assign(open, { resolvedAt: at, read: true });
+}
+
 export function completeSale(d: DB, ctx: Ctx, input: CompleteSaleInput): Sale {
   const { me } = ctx;
   if (!me) throw new UserError("Sign in first");
@@ -114,8 +131,7 @@ export function completeSale(d: DB, ctx: Ctx, input: CompleteSaleInput): Sale {
     const p = d.products.find((x) => x.id === it.productId)!;
     p.stock -= it.qty;
     d.movements.push({ id: ctx.uid(), productId: p.id, at: sale.at, type: "sale", qty: -it.qty, unitCostMinor: it.unitCostMinor, ref: sale.number, userId: me.id });
-    if (p.stock <= p.reorderAt)
-      d.notifications.unshift({ id: ctx.uid(), at: sale.at, kind: p.stock <= 0 ? "out_of_stock" : "low_stock", title: p.stock <= 0 ? `${p.name} is out of stock` : `${p.name} is running low`, body: `${Math.max(0, p.stock)} left (reorder at ${p.reorderAt}).`, read: false, href: "/stock" });
+    syncStockAlert(d, p, sale.at);
   }
   if (creditMinor && input.customerId) {
     d.customers.find((c) => c.id === input.customerId)!.balanceMinor += creditMinor;

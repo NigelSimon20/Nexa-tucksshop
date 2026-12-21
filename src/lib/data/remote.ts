@@ -126,7 +126,7 @@ async function loadCustomers(sb: SupabaseClient): Promise<Pick<DB, "customers" |
 
 async function loadNotifications(sb: SupabaseClient): Promise<Pick<DB, "notifications">> {
   const rows = await all(sb, "notifications", "at", false);
-  return { notifications: rows.map((r) => ({ id: s(r.id), at: s(r.at), kind: s(r.kind) as DB["notifications"][number]["kind"], title: s(r.title), body: s(r.body), read: Boolean(r.read), ...(r.href ? { href: s(r.href) } : {}) })) };
+  return { notifications: rows.map((r) => ({ id: s(r.id), at: s(r.at), kind: s(r.kind) as DB["notifications"][number]["kind"], title: s(r.title), body: s(r.body), read: Boolean(r.read), ...(r.href ? { href: s(r.href) } : {}), ...(r.product_id ? { productId: s(r.product_id) } : {}), resolvedAt: r.resolved_at ? s(r.resolved_at) : null })) };
 }
 
 async function loadStock(sb: SupabaseClient): Promise<Pick<DB, "movements" | "adjustments" | "stockTakes" | "costCorrections" | "priceHistory">> {

@@ -3,7 +3,7 @@
 // Tests labelled "today (BUG-NN)" describe a known bug and flip when it is fixed.
 
 import { describe, expect, it } from "vitest";
-import { canVoid, completeSale, normaliseRef, scanLookup } from "@/lib/domain/actions";
+import { canVoid, completeSale, normaliseRef, scanLookup, syncStockAlert } from "@/lib/domain/actions";
 import { AT, CASHIER, OWNER, makeCtx, makeDb, pay, product } from "../fixtures";
 
 const bread = () => product("bread", 110, 80, 40);
@@ -155,5 +155,41 @@ describe("BUG-19/31: sale counts", () => {
     expect(saleCount(34, 1)).toBe("34 sales · 1 voided");
     expect(saleCount(1)).toBe("1 sale");
     expect(saleCount(0, 0)).toBe("0 sales");
+  });
+});
+
+describe("BUG-28: stock alerts follow the stock", () => {
+  it("one alert per product, kept current, resolved when stock rises above the level", () => {
+    const p = product("bread", 100, 80, 10, { reorderAt: 5 });
+    const d = makeDb({ products: [p] });
+    syncStockAlert(d, p, AT);
+    expect(d.notifications).toHaveLength(0);
+    p.stock = 4;
+    syncStockAlert(d, p, AT);
+    p.stock = 3;
+    syncStockAlert(d, p, AT);
+    expect(d.notifications).toHaveLength(1);
+    expect(d.notifications[0]).toMatchObject({ kind: "low_stock", body: "3 left (reorder at 5)." });
+    expect(d.notifications[0]!.resolvedAt).toBeFalsy();
+    d.notifications[0]!.read = true;
+    p.stock = 0;
+    syncStockAlert(d, p, AT);
+    expect(d.notifications[0]).toMatchObject({ kind: "out_of_stock", read: false });
+    p.stock = 12;
+    syncStockAlert(d, p, AT);
+    expect(d.notifications[0]).toMatchObject({ resolvedAt: AT, read: true });
+    p.stock = 2;
+    syncStockAlert(d, p, AT);
+    expect(d.notifications.filter((n) => !n.resolvedAt)).toHaveLength(1);
+    expect(d.notifications).toHaveLength(2);
+  });
+
+  it("a sale below the level adds one alert, not one per sale", () => {
+    const d = makeDb({ products: [product("bread", 100, 80, 4, { reorderAt: 5 })] });
+    const ctx = makeCtx();
+    completeSale(d, ctx, sale({ payments: [pay("cashUsd", 100)] }));
+    completeSale(d, ctx, sale({ payments: [pay("cashUsd", 100)] }));
+    expect(d.notifications).toHaveLength(1);
+    expect(d.notifications[0]!.body).toBe("2 left (reorder at 5).");
   });
 });
