@@ -44,3 +44,7 @@ next-env.d.ts
 # tests
 /test-results/
 /playwright-report/
+
+# Backups made by scripts/backup-restore-check.sh: real shop data, never commit
+backup-*/
+*.dump
