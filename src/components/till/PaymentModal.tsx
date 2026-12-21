@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Button, ErrorText, Input, Modal, Select } from "../ui";
-import { cn, convert, money, parseMoney } from "@/lib/format";
+import { checkPayments } from "@/lib/domain/payments";
+import { Button, ErrorText, Input, Modal, Select, useErrorAbout } from "../ui";
+import { cn, money, parseMoney } from "@/lib/format";
 import type { Currency, Customer, DB, PaymentMethod, SalePayment } from "@/lib/types";
 
 type Line = { key: number; method: PaymentMethod; amount: string; reference: string };
@@ -27,22 +28,22 @@ export function PaymentModal({
   const rate = db.rates[0]?.rate ?? 1;
   const [lines, setLines] = useState<Line[]>([]);
   const [changeCurrency, setChangeCurrency] = useState<Currency>("USD");
-  const [error, setError] = useState<string | null>(null);
+  // BUG-16: a message about the payments goes away as soon as the payments change.
+  const [error, setError] = useErrorAbout([lines, changeCurrency]);
   const [busy, setBusy] = useState(false);
   const [nextKey, setNextKey] = useState(1);
 
-  const toUsd = (minor: number, c: Currency) => (c === "USD" ? minor : Math.round(minor / rate));
-  const valueOf = (l: Line) => {
-    const m = parseMoney(l.amount || "0");
-    return Number.isNaN(m) ? 0 : toUsd(m, l.method.currency ?? "USD");
-  };
-  const received = lines.reduce((s, l) => s + valueOf(l), 0);
-  const remaining = Math.max(0, totalMinor - received);
-  const changeUsd = Math.max(0, received - totalMinor);
-  const change =
-    changeUsd > 0
-      ? Math.max(0, lines.reduce((t, l) => t + convert(parseMoney(l.amount || "0") || 0, l.method.currency ?? "USD", changeCurrency, rate), 0) - convert(totalMinor, "USD", changeCurrency, rate))
-      : 0;
+  // BUG-15: every line is checked as it is typed, by the database's rules.
+  const check = checkPayments(
+    lines.map((l) => ({ methodName: l.method.name, kind: l.method.kind, currency: l.method.currency ?? "USD", amountMinor: parseMoney(l.amount || "0"), requiresReference: l.method.requiresReference, reference: l.reference })),
+    totalMinor,
+    rate,
+    changeCurrency,
+  );
+  const received = check.receivedMinor;
+  const remaining = check.dueMinor;
+  const change = check.changeMinor;
+  const overpaid = check.ok && remaining === 0 && received > totalMinor;
   const fmtMinor = (minor: number) => (minor / 100).toFixed(2);
 
   const addMethod = (m: PaymentMethod, amountMinor?: number) => {
@@ -76,10 +77,12 @@ export function PaymentModal({
         requiresRef: l.method.requiresReference,
       }))
       .filter((p) => p.amountMinor > 0);
-    if (payments.some((p) => Number.isNaN(p.amountMinor))) return setError("Check the amounts — use numbers like 10 or 10.50");
+    if (!check.ok) return setError(check.lineErrors.find(Boolean) ?? "Check the payments");
+    const missing = lines.find((_, i) => check.needsReference[i]);
+    if (missing) return setError(`Enter the ${missing.method.name} reference`);
     if (!payments.length && !customer) return setError("Add a payment");
     setBusy(true);
-    const err = await onComplete(payments, changeUsd > 0 ? changeCurrency : "USD");
+    const err = await onComplete(payments, overpaid ? changeCurrency : "USD");
     setBusy(false);
     if (err) setError(err);
   };
@@ -124,20 +127,37 @@ export function PaymentModal({
           <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Payments</div>
           <div className="space-y-2">
             {!lines.length && <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">Choose how the customer is paying. You can split across several methods and currencies.</p>}
-            {lines.map((l) => (
-              <div key={l.key} className="space-y-2 rounded-xl border border-slate-200 p-3">
-                <div className="flex items-center gap-2">
-                  <span className="flex-1 whitespace-nowrap font-medium">{l.method.name}</span>
-                  <Input value={l.amount} inputMode="decimal" onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { ...x, amount: e.target.value } : x)))} className="w-28 text-right tabular" aria-label={`${l.method.name} amount`} />
-                  <button onClick={() => setLines(lines.filter((x) => x.key !== l.key))} className="p-1 text-slate-400 hover:text-red-600" aria-label="Remove payment">
-                    ✕
-                  </button>
+            {lines.map((l, i) => {
+              const lineError = check.lineErrors[i];
+              return (
+                <div key={l.key} className={cn("space-y-2 rounded-xl border p-3", lineError ? "border-red-400 bg-red-50" : "border-slate-200")}>
+                  <div className="flex items-center gap-2">
+                    <span className="flex-1 whitespace-nowrap font-medium">{l.method.name}</span>
+                    <Input
+                      value={l.amount}
+                      inputMode="decimal"
+                      onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { ...x, amount: e.target.value } : x)))}
+                      className={cn("w-28 text-right tabular", lineError && "border-red-500")}
+                      aria-label={`${l.method.name} amount`}
+                      aria-invalid={!!lineError}
+                    />
+                    <button onClick={() => setLines(lines.filter((x) => x.key !== l.key))} className="p-1 text-slate-500 hover:text-red-600" aria-label={`Remove ${l.method.name} payment`}>
+                      ✕
+                    </button>
+                  </div>
+                  {lineError && <p className="text-sm text-red-700">{lineError}</p>}
+                  {l.method.requiresReference && (
+                    <Input
+                      placeholder="Transaction reference, e.g. MP261215.1402.H77321"
+                      aria-label={`${l.method.name} reference`}
+                      value={l.reference}
+                      onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { ...x, reference: e.target.value } : x)))}
+                      className={cn(check.needsReference[i] && "border-amber-500")}
+                    />
+                  )}
                 </div>
-                {l.method.requiresReference && (
-                  <Input placeholder="Transaction reference, e.g. MP261215.1402.H77321" value={l.reference} onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { ...x, reference: e.target.value } : x)))} />
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           <div className="mt-4 space-y-2 border-t border-slate-200 pt-4">
@@ -145,7 +165,12 @@ export function PaymentModal({
               <span className="text-slate-600">Received</span>
               <span className="tabular">{money(received)}</span>
             </div>
-            {remaining > 0 ? (
+            {!check.ok ? (
+              <div className="flex justify-between text-lg font-semibold text-red-700">
+                <span>Fix the payment marked in red</span>
+                <span>No change</span>
+              </div>
+            ) : remaining > 0 ? (
               <div className="flex justify-between text-lg font-semibold">
                 <span>{customer ? `Put on ${customer.name}'s account` : "Still due"}</span>
                 <span className={cn("tabular", customer ? "text-amber-700" : "text-red-600")}>{money(remaining)}</span>
@@ -170,7 +195,7 @@ export function PaymentModal({
             <Button variant="secondary" size="xl" onClick={onClose}>
               Back
             </Button>
-            <Button size="xl" onClick={() => void complete()} loading={busy} disabled={busy || (remaining > 0 && !customer)}>
+            <Button size="xl" onClick={() => void complete()} loading={busy} disabled={busy || !check.ok || (remaining > 0 && !customer)}>
               Complete sale
             </Button>
           </div>

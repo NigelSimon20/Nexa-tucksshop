@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ButtonHTMLAttributes, type ComponentProps, type ReactNode, type SelectHTMLAttributes } from "react";
+import { useEffect, useState, type ButtonHTMLAttributes, type ComponentProps, type ReactNode, type SelectHTMLAttributes } from "react";
 import { cn } from "@/lib/format";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "link";
@@ -254,4 +254,15 @@ export async function attempt(fn: () => unknown, setError: (e: string | null) =>
     setError(e instanceof Error ? e.message : String(e));
     return false;
   }
+}
+
+/**
+ * An error message that goes away as soon as what it was about changes (BUG-16). Pass the values
+ * the message depends on (the form's fields, say) as `about`; when any of them changes, the message
+ * is no longer shown.
+ */
+export function useErrorAbout(about: unknown): [string | null, (e: string | null) => void] {
+  const key = JSON.stringify(about);
+  const [e, setE] = useState<{ msg: string; key: string } | null>(null);
+  return [e && e.key === key ? e.msg : null, (msg) => setE(msg ? { msg, key } : null)];
 }
