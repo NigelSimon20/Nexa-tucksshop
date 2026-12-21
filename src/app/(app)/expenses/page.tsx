@@ -5,7 +5,8 @@ import { PeriodPicker } from "@/components/PeriodPicker";
 import { Badge, Button, Card, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, Table, Td, attempt } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
 import { addDays, harareDate, money, parseMoney, periodRange, type Period } from "@/lib/format";
-import type { Currency } from "@/lib/types";
+import { toJpeg } from "@/lib/image";
+import type { Currency, Expense } from "@/lib/types";
 
 export default function ExpensesPage() {
   const { db, voidExpense } = useShop();
@@ -48,10 +49,11 @@ export default function ExpensesPage() {
                   {money(e.amountUsdMinor)}
                   {e.currency === "ZWG" && <span className="block text-xs text-slate-500">at {e.rate}</span>}
                 </Td>
-                <Td className="text-right">
+                <Td className="whitespace-nowrap text-right">
+                  <PhotoLink expense={e} />
                   {e.status === "recorded" && (
                     <button
-                      className="font-semibold hover:underline"
+                      className="ml-3 font-semibold hover:underline"
                       onClick={() => {
                         const reason = prompt(`Why is ${e.number} being cancelled?`);
                         if (reason) voidExpense(e.id, reason);
@@ -74,6 +76,7 @@ export default function ExpensesPage() {
 function AddExpense({ onClose }: { onClose: () => void }) {
   const { db, recordExpense } = useShop();
   const [f, setF] = useState({ date: harareDate(), category: db.expenseCategories[0] ?? "", description: "", currency: "USD" as Currency, amount: "", methodId: db.paymentMethods.find((x) => x.kind === "cash" && x.currency === "USD")?.id ?? "", reference: "" });
+  const [photo, setPhoto] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const methods = db.paymentMethods.filter((m) => !m.currency || m.currency === f.currency);
   const m = db.paymentMethods.find((x) => x.id === f.methodId);
@@ -84,7 +87,8 @@ function AddExpense({ onClose }: { onClose: () => void }) {
       const amountMinor = parseMoney(f.amount);
       if (Number.isNaN(amountMinor)) throw new Error("Enter an amount like 10 or 10.50");
       if (m?.requiresReference && !f.reference.trim()) throw new Error("Enter the payment reference");
-      await recordExpense({ date: f.date, category: f.category, description: f.description.trim(), currency: f.currency, amountMinor, method: m?.name ?? "", reference: f.reference.trim() || null });
+      const jpeg = photo ? await toJpeg(photo) : null;
+      await recordExpense({ date: f.date, category: f.category, description: f.description.trim(), currency: f.currency, amountMinor, method: m?.name ?? "", reference: f.reference.trim() || null }, jpeg);
     }, setError).then((ok) => ok && onClose());
 
   return (
@@ -135,8 +139,8 @@ function AddExpense({ onClose }: { onClose: () => void }) {
             <Input value={f.reference} onChange={(e) => setF({ ...f, reference: e.target.value })} />
           </Field>
         )}
-        <Field label="Receipt photo (optional)" hint="Stored in Supabase Storage once connected">
-          <input type="file" accept="image/*,application/pdf" capture="environment" className="text-sm" />
+        <Field label="Receipt photo (optional)" hint="Only owners and managers can see it.">
+          <input type="file" accept="image/*" capture="environment" className="text-sm" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
         </Field>
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
@@ -146,5 +150,53 @@ function AddExpense({ onClose }: { onClose: () => void }) {
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** "Photo" opens the receipt photo; "Add photo" uploads one to an expense that has none (BUG-27). */
+function PhotoLink({ expense }: { expense: Expense }) {
+  const { expensePhotoUrl, attachExpensePhoto } = useShop();
+  const [busy, setBusy] = useState(false);
+  if (expense.attachmentPath) {
+    return (
+      <button
+        className="font-semibold text-brand-600 hover:underline"
+        onClick={() => {
+          // Open the tab now (a popup after an await is blocked), then point it at the signed link.
+          const tab = window.open("", "_blank");
+          expensePhotoUrl(expense.attachmentPath!).then(
+            (url) => tab && (tab.location.href = url),
+            (e: Error) => {
+              tab?.close();
+              alert(e.message);
+            },
+          );
+        }}
+      >
+        Photo
+      </button>
+    );
+  }
+  if (expense.status !== "recorded") return null;
+  return (
+    <label className="cursor-pointer font-semibold text-slate-600 hover:underline">
+      {busy ? "Uploading…" : "Add photo"}
+      <input
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="sr-only"
+        disabled={busy}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          setBusy(true);
+          toJpeg(f)
+            .then((jpeg) => attachExpensePhoto(expense.id, jpeg))
+            .catch((err: Error) => alert(err.message))
+            .finally(() => setBusy(false));
+        }}
+      />
+    </label>
   );
 }

@@ -123,3 +123,28 @@ describe("BUG-25: stock takes are approved before stock changes", () => {
     expect(data).toEqual({ status: "rejected", decision_note: "Back shelf not counted" });
   });
 });
+
+describe("BUG-27: expense photos", () => {
+  const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: "image/jpeg" });
+
+  it("an owner uploads a receipt photo to <shop>/<expense>.jpg; cashiers and other shops can't read it", async () => {
+    const s = await makeShop();
+    const other = await makeShop();
+    const id = await call<string>(s.owner, "record_expense", { p: { date: s.today, category: "Rent", description: "Stall", currency: "USD", amount_minor: 1500, method: "Cash (USD)" } });
+    await expect(call(s.owner, "attach_expense_photo", { p_id: id })).rejects.toThrow("did not upload");
+    const path = `${s.shopId}/${id}.jpg`;
+
+    expect((await s.cashier.storage.from("expense-photos").upload(path, jpeg, { contentType: "image/jpeg" })).error).toBeTruthy();
+    expect((await other.owner.storage.from("expense-photos").upload(path, jpeg, { contentType: "image/jpeg" })).error).toBeTruthy();
+    expect((await s.owner.storage.from("expense-photos").upload(`${s.shopId}/${crypto.randomUUID()}.jpg`, jpeg, { contentType: "image/jpeg" })).error).toBeTruthy();
+    expect((await s.owner.storage.from("expense-photos").upload(path, jpeg, { contentType: "image/jpeg" })).error).toBeNull();
+    await call(s.owner, "attach_expense_photo", { p_id: id });
+
+    const { data } = await s.admin.from("expenses").select("attachment_path").eq("id", id).single();
+    expect(data!.attachment_path).toBe(path);
+    expect((await s.owner.storage.from("expense-photos").download(path)).error).toBeNull();
+    expect((await s.cashier.storage.from("expense-photos").download(path)).error).toBeTruthy();
+    expect((await other.owner.storage.from("expense-photos").download(path)).error).toBeTruthy();
+    await s.admin.storage.from("expense-photos").remove([path]);
+  });
+});

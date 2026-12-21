@@ -239,10 +239,10 @@ export function createSeed(now = new Date()): DB {
 
   // ---- Expenses ----
   const expenses = [
-    { id: "e-1", number: "MAIN-EX-000001", date: addDays(today, -12), category: "Rent", description: "Stall rent, December", currency: "USD" as const, amountMinor: 1500, rate: 26.5, amountUsdMinor: 1500, method: "Cash (USD)", reference: null, status: "recorded" as const },
-    { id: "e-2", number: "MAIN-EX-000002", date: addDays(today, -7), category: "Electricity", description: "ZESA tokens", currency: "USD" as const, amountMinor: 1000, rate: 26.5, amountUsdMinor: 1000, method: "EcoCash (USD)", reference: "MP261208.0915.K44120", status: "recorded" as const },
-    { id: "e-3", number: "MAIN-EX-000003", date: addDays(today, -5), category: "Transport", description: "Kombi to Gift's Wholesale", currency: "USD" as const, amountMinor: 200, rate: 26.5, amountUsdMinor: 200, method: "Cash (USD)", reference: null, status: "recorded" as const },
-    { id: "e-4", number: "MAIN-EX-000004", date: addDays(today, -1), category: "Transport", description: "Fresh produce run", currency: "USD" as const, amountMinor: 200, rate: 26.75, amountUsdMinor: 200, method: "Cash (USD)", reference: null, status: "recorded" as const },
+    { id: "e-1", number: "MAIN-EX-000001", date: addDays(today, -12), category: "Rent", description: "Stall rent, December", currency: "USD" as const, amountMinor: 1500, rate: 26.5, amountUsdMinor: 1500, method: "Cash (USD)", reference: null, status: "recorded" as const, attachmentPath: null },
+    { id: "e-2", number: "MAIN-EX-000002", date: addDays(today, -7), category: "Electricity", description: "ZESA tokens", currency: "USD" as const, amountMinor: 1000, rate: 26.5, amountUsdMinor: 1000, method: "EcoCash (USD)", reference: "MP261208.0915.K44120", status: "recorded" as const, attachmentPath: null },
+    { id: "e-3", number: "MAIN-EX-000003", date: addDays(today, -5), category: "Transport", description: "Kombi to Gift's Wholesale", currency: "USD" as const, amountMinor: 200, rate: 26.5, amountUsdMinor: 200, method: "Cash (USD)", reference: null, status: "recorded" as const, attachmentPath: null },
+    { id: "e-4", number: "MAIN-EX-000004", date: addDays(today, -1), category: "Transport", description: "Fresh produce run", currency: "USD" as const, amountMinor: 200, rate: 26.75, amountUsdMinor: 200, method: "Cash (USD)", reference: null, status: "recorded" as const, attachmentPath: null },
   ];
 
   // ---- Notifications ----

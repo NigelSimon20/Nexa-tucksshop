@@ -177,6 +177,8 @@ export interface Expense {
   reference: string | null;
   status: "recorded" | "voided";
   voidReason?: string;
+  /** Receipt photo in the private expense-photos bucket: <shop_id>/<expense_id>.jpg (BUG-27). */
+  attachmentPath: string | null;
 }
 
 export interface Shift {

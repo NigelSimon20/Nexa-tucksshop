@@ -241,6 +241,15 @@ function saleFromJson(j: Record<string, unknown>): Sale {
   return { ...sale, rate: Number(sale.rate), items: sale.items.map((i) => ({ ...i, unitCostMinor: Number(i.unitCostMinor ?? 0) })) };
 }
 
+/** Upload an expense's receipt photo to <shop>/<expense>.jpg, then link it (BUG-27). */
+async function attachExpensePhoto(expenseId: string, photo: Blob) {
+  const s = state.session;
+  if (s?.kind !== "shop") throw new UserError("Sign in first");
+  const { error } = await getSupabase().storage.from("expense-photos").upload(`${s.shopId}/${expenseId}.jpg`, photo, { contentType: "image/jpeg", upsert: true });
+  if (error) throw new UserError(`The expense is saved, but the photo did not upload (${error.message}). Use "Add photo" to try again.`);
+  await rpc("attach_expense_photo", { p_id: expenseId }, ["expenses"]);
+}
+
 function useStoreValue() {
   const { db, session, ready, outbox } = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const me: User | null = db && session?.kind === "shop" ? (db.users.find((u) => u.id === session.userId) ?? null) : null;
@@ -384,12 +393,21 @@ function useStoreValue() {
     },
 
     // ---------- Money ----------
-    async recordExpense(e: Omit<Expense, "id" | "number" | "status" | "rate" | "amountUsdMinor">) {
-      await rpc(
+    /** Record an expense, then upload its receipt photo if there is one (BUG-27). */
+    async recordExpense(e: Omit<Expense, "id" | "number" | "status" | "rate" | "amountUsdMinor" | "attachmentPath">, photo?: Blob | null) {
+      const id = await rpc<string>(
         "record_expense",
         { p: { date: e.date, category: e.category, description: e.description, currency: e.currency, amount_minor: e.amountMinor, method: e.method, reference: e.reference } },
         ["expenses", "cash"],
       );
+      if (photo) await attachExpensePhoto(id, photo);
+    },
+    attachExpensePhoto,
+    /** A link to an expense's photo that works for 5 minutes. */
+    async expensePhotoUrl(path: string): Promise<string> {
+      const { data, error } = await getSupabase().storage.from("expense-photos").createSignedUrl(path, 300);
+      if (error || !data) throw toUserError(error);
+      return data.signedUrl;
     },
     async voidExpense(id: string, reason: string) {
       await rpc("void_expense", { p_id: id, p_reason: reason }, ["expenses", "cash"]);
