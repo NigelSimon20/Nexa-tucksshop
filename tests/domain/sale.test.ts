@@ -3,7 +3,7 @@
 // Tests labelled "today (BUG-NN)" describe a known bug and flip when it is fixed.
 
 import { describe, expect, it } from "vitest";
-import { canVoid, completeSale, normaliseRef } from "@/lib/domain/actions";
+import { canVoid, completeSale, normaliseRef, scanLookup } from "@/lib/domain/actions";
 import { AT, CASHIER, OWNER, makeCtx, makeDb, pay, product } from "../fixtures";
 
 const bread = () => product("bread", 110, 80, 40);
@@ -129,5 +129,22 @@ describe("BUG-26: who may void a sale", () => {
     expect(canVoid(sale, { ...CASHIER, id: "other" }, at(1))).toBe(false);
     expect(canVoid(sale, OWNER, at(600))).toBe(true);
     expect(canVoid({ ...sale, status: "voided" }, OWNER, at(1))).toBe(false);
+  });
+});
+
+describe("BUG-17: the scan box", () => {
+  const eggs = product("eggs", 100, 80, 5, { name: "Eggs", barcode: "6001234500017" });
+  const bread = product("bread", 110, 80, 0, { name: "Bread", barcode: "6001234500024" });
+  const bun = product("bun", 50, 30, 9, { name: "Bread bun", barcode: "" });
+  it("finds a barcode, says which barcode was not found, and never matches a code by name", () => {
+    expect(scanLookup([eggs, bread, bun], "6001234500017")).toEqual({ kind: "add", product: eggs });
+    expect(scanLookup([eggs, bread, bun], " 99999999 ")).toEqual({ kind: "not_found", message: "Barcode 99999999 not found" });
+    // The audit typed a second code onto a miss: "999999996001234500017". It is not found, not added.
+    expect(scanLookup([eggs], "999999996001234500017").kind).toBe("not_found");
+  });
+  it("says when the product is out of stock, and asks to tap when a name matches several", () => {
+    expect(scanLookup([eggs, bread, bun], "6001234500024")).toEqual({ kind: "out", product: bread });
+    expect(scanLookup([eggs, bread, bun], "brea")).toEqual({ kind: "many", message: "2 products match “brea”. Tap one." });
+    expect(scanLookup([eggs, bread, bun], "bun")).toEqual({ kind: "add", product: bun });
   });
 });

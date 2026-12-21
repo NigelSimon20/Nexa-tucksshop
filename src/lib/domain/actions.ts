@@ -3,7 +3,7 @@
 // provisional sale and receipt until the outbox uploads it. Every other write is a database
 // function (supabase/migrations), tested in tests/db.
 
-import type { Currency, DB, Sale, SalePayment, User } from "../types";
+import type { Currency, DB, Product, Sale, SalePayment, User } from "../types";
 import { convert } from "../format";
 
 export class UserError extends Error {}
@@ -140,4 +140,25 @@ export function canVoid(sale: Sale, me: User | null, now: number = Date.now()): 
   if (!me || sale.status !== "completed") return false;
   if (me.role === "owner" || me.role === "manager") return true;
   return sale.cashierId === me.id && now - Date.parse(sale.at) <= CASHIER_VOID_MINUTES * 60_000;
+}
+
+/**
+ * What Enter in the till's scan box means (BUG-17). Digits are a barcode (or SKU): it is found or it
+ * isn't. Words are a name search: Enter adds the product only when exactly one matches.
+ */
+export type ScanResult =
+  | { kind: "add"; product: Product }
+  | { kind: "out"; product: Product }
+  | { kind: "not_found"; message: string }
+  | { kind: "many"; message: string };
+
+export function scanLookup(products: Product[], typed: string): ScanResult {
+  const q = typed.trim();
+  const active = products.filter((p) => p.active);
+  const exact = active.find((p) => (p.barcode && p.barcode === q) || p.sku.toLowerCase() === q.toLowerCase());
+  const isCode = /^\d+$/.test(q);
+  const matches = exact ? [exact] : isCode ? [] : active.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()));
+  if (matches.length === 1) return matches[0]!.stock > 0 ? { kind: "add", product: matches[0]! } : { kind: "out", product: matches[0]! };
+  if (!matches.length) return { kind: "not_found", message: isCode ? `Barcode ${q} not found` : `No product matches “${q}”` };
+  return { kind: "many", message: `${matches.length} products match “${q}”. Tap one.` };
 }

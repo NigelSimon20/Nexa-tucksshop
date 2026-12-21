@@ -10,6 +10,7 @@ import { PaymentModal } from "@/components/till/PaymentModal";
 import { ShiftModal } from "@/components/till/ShiftModal";
 import { Receipt } from "@/components/Receipt";
 import { can, useStore, type CartLine } from "@/lib/data/store";
+import { scanLookup } from "@/lib/domain/actions";
 import { completedSales, productStats } from "@/lib/data/selectors";
 import { addDays, cn, dateTime, harareDate, money, parseMoney } from "@/lib/format";
 import type { Sale } from "@/lib/types";
@@ -32,6 +33,13 @@ export default function TillPage() {
   const [error, setError] = useState<string | null>(null);
   const [online, setOnline] = useState(true);
   const search = useRef<HTMLInputElement>(null);
+  const [scanMsg, setScanMsg] = useState<string | null>(null);
+  const scanTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flash = (msg: string) => {
+    setScanMsg(msg);
+    if (scanTimer.current) clearTimeout(scanTimer.current);
+    scanTimer.current = setTimeout(() => setScanMsg(null), 3000);
+  };
 
   useEffect(() => {
     if (ready && (!session || session.kind !== "shop")) router.replace("/login");
@@ -87,15 +95,18 @@ export default function TillPage() {
   const customer = customerId ? db.customers.find((c) => c.id === customerId) : null;
   const shift = db.shifts.find((s) => s.status === "open" && s.cashierId === me.id);
 
+  // BUG-17: after Enter the box is cleared and selected, found or not, so the next scan never joins
+  // onto the last one; a miss shows "Barcode … not found" for 3 seconds. A name search that matches
+  // several products is kept so one can be tapped.
   const onSearchKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== "Enter") return;
-    const q = query.trim();
-    const exact = db.products.find((p) => p.barcode === q || p.sku.toLowerCase() === q.toLowerCase());
-    const target = exact ?? (products.length === 1 ? products[0] : undefined);
-    if (target && target.stock > 0) {
-      add(target.id);
-      setQuery("");
-    }
+    if (e.key !== "Enter" || !query.trim()) return;
+    e.preventDefault();
+    const r = scanLookup(db.products, query);
+    if (r.kind === "add") add(r.product.id);
+    if (r.kind === "out") flash(`${r.product.name} is out of stock`);
+    if (r.kind === "not_found" || r.kind === "many") flash(r.message);
+    if (r.kind !== "many") setQuery("");
+    search.current?.select();
   };
 
   const reset = () => {
@@ -264,9 +275,13 @@ export default function TillPage() {
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onSearchKey}
             placeholder="Scan barcode or type product name"
+            aria-label="Scan a barcode or search products"
             className="h-12 text-base"
           />
-          <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+          <p role="status" aria-live="polite" className={cn("mt-1 min-h-5 text-sm font-medium", scanMsg ? "text-red-700" : "")}>
+            {scanMsg ?? ""}
+          </p>
+          <div className="mt-1 flex gap-2 overflow-x-auto pb-1">
             {["All", "Favourites", "Most sold", ...db.categories].map((c) => (
               <button
                 key={c}
