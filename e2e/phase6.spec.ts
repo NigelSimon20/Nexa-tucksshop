@@ -152,3 +152,24 @@ test("6.4 an expiry date on goods received shows on the stock page and as 'sell 
   await page.goto("/till");
   await expect(page.getByRole("button", { name: /^Salt 1kg/ })).toContainText(`Sell first · ${words}`);
 });
+
+test("6.5 customers who owe get a WhatsApp reminder; the overdue list opens from the weekly link", async ({ page }) => {
+  await signIn(page, "chipo");
+  await page.goto("/customers");
+  const row = page.locator("tr", { hasText: "Mai Ruvimbo" });
+  await expect(row.getByRole("link", { name: "Remind Mai Ruvimbo on WhatsApp" })).toHaveAttribute("href", /^https:\/\/wa\.me\/263\d+\?text=Hello%20Mai%20Ruvimbo.*owing/);
+  await expect(row).toContainText(/\d+ days?/);
+
+  await page.goto("/customers?overdue=1");
+  await expect(page.getByRole("checkbox", { name: "Owing for more than 30 days" })).toBeChecked();
+
+  await page.goto("/settings");
+  await page.getByLabel(/^Block new credit after/).fill("45");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel(/^Block new credit after/)).toHaveValue("45");
+  await page.getByLabel(/^Block new credit after/).fill("");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+});

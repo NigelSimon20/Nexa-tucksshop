@@ -101,12 +101,14 @@ function boot(): Promise<void> {
         return;
       }
       currentUser = session.user.id;
-      const { data: m } = await sb.from("memberships").select("shop_id").eq("user_id", session.user.id).eq("status", "active").maybeSingle();
+      const { data: m } = await sb.from("memberships").select("shop_id, role").eq("user_id", session.user.id).eq("status", "active").maybeSingle();
       if (m) {
         const shopId = String(m.shop_id);
         const parts = await loadTopics(sb, shopId);
         setState({ db: { ...EMPTY_DB, ...parts } as DB, session: { kind: "shop", userId: session.user.id, shopId }, ready: true });
         void pullTheme(); // the theme saved with this account (Phase 4)
+        // Phase 6.5: the week's "Debts over 30 days" notification, made once a week by whoever opens the app first.
+        if (m.role === "owner" || m.role === "manager") void sb.rpc("weekly_debt_notice").then(({ error }) => error && console.warn("weekly_debt_notice", error.message));
         listen(shopId);
         await refreshOutbox();
         void flushOutbox();

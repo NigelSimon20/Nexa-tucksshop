@@ -385,6 +385,13 @@ export interface Settings {
   ownerWhatsApp?: string;
   /** Phase 6.2: after a shift closes with a difference, offer the cashier a WhatsApp message to the owner. */
   shiftDifferenceWhatsApp?: boolean;
+  /** Phase 6.5: no new credit (except by the owner) for a customer with debt older than this many days; 0 or unset = off. */
+  creditBlockDays?: number;
+  /** Phase 6.6: how receipts are given: printed, sent on WhatsApp, or the cashier chooses. */
+  receiptDelivery?: "print" | "whatsapp" | "both";
+  /** Phase 6.8: tell the owner about voids, and about discounts above the cashier limit. */
+  alertOnVoid?: boolean;
+  alertOnBigDiscount?: boolean;
 }
 
 export interface HeldCart {

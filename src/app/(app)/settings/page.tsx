@@ -148,6 +148,15 @@ export default function SettingsPage() {
           <Field label="Owner's WhatsApp number" hint="For messages from the shop, e.g. 0772 123 456">
             <Input value={s.ownerWhatsApp ?? ""} onChange={(e) => setS({ ...s, ownerWhatsApp: e.target.value })} inputMode="tel" placeholder={db.shop.phone} />
           </Field>
+          <Field label="Block new credit after (days)" hint="A customer with debt older than this gets no more credit until they pay; only you (the owner) can still give it. Empty = off.">
+            <Input
+              inputMode="numeric"
+              className="w-32"
+              placeholder="Off"
+              value={s.creditBlockDays ? String(s.creditBlockDays) : ""}
+              onChange={(e) => setS({ ...s, creditBlockDays: Number(e.target.value.replace(/\D/g, "")) || 0 })}
+            />
+          </Field>
           <Checkbox
             label="WhatsApp me when a shift closes with a difference"
             hint="The cashier gets a ready-written WhatsApp message to send you after explaining the difference."

@@ -147,3 +147,49 @@ describe("6.4 Expiry dates", () => {
     ).rejects.toThrow("QA Milk: that expiry date has already passed");
   });
 });
+
+describe("6.5 Debt collection", () => {
+  /** A customer with credit sales on the given days ago, each US$amount. */
+  async function debtor(s: Awaited<ReturnType<typeof makeShop>>, charges: [daysAgo: number, minor: number][]) {
+    const c = await addCustomer(s, 0, 100_000);
+    for (const [daysAgo, minor] of charges) {
+      await s.admin.from("customer_ledger").insert({ shop_id: s.shopId, customer_id: c, at: new Date(Date.now() - daysAgo * 86_400_000).toISOString(), kind: "sale", ref: `S-${daysAgo}`, amount_minor: minor });
+    }
+    await s.admin.from("customers").update({ balance_minor: charges.reduce((t, [, m]) => t + m, 0) }).eq("id", c);
+    return c;
+  }
+
+  it("payments clear the oldest debt first; only what is still unpaid from 30+ days ago is overdue", async () => {
+    const s = await makeShop();
+    const c = await debtor(s, [[45, 1000], [40, 500], [5, 300]]);
+    type Row = { name: string; overdue_minor: number; balance_minor: number };
+    const overdue = async () => (await call<Row[]>(s.owner, "overdue_debts", { p_days: 30 })).map((r) => ({ name: r.name, overdue: Number(r.overdue_minor), balance: Number(r.balance_minor) }));
+    expect(await overdue()).toEqual([{ name: "Mai Ruvimbo", overdue: 1500, balance: 1800 }]);
+    await call(s.cashier, "receive_customer_payment", { p: { customer_id: c, method_id: s.method["cash-usd"], amount_minor: 1200 } });
+    expect(await overdue()).toEqual([{ name: "Mai Ruvimbo", overdue: 300, balance: 600 }]); // 1500 − 1200
+    await call(s.cashier, "receive_customer_payment", { p: { customer_id: c, method_id: s.method["cash-usd"], amount_minor: 300 } });
+    expect(await overdue()).toEqual([]); // only the 5-day-old US$3 is left
+    await expect(call(s.cashier, "overdue_debts", { p_days: 30 })).rejects.toMatchObject({ code: "42501" });
+  });
+
+  it("one 'Debts over 30 days' notification a week", async () => {
+    const s = await makeShop();
+    await debtor(s, [[35, 2000]]);
+    await call(s.owner, "weekly_debt_notice", {});
+    await call(s.owner, "weekly_debt_notice", {});
+    const { data } = await s.admin.from("notifications").select("title, body, href").eq("shop_id", s.shopId).eq("kind", "credit");
+    expect(data).toEqual([{ title: "Debts over 30 days", body: expect.stringContaining("1 customer(s) owe US$20.00 from more than 30 days ago: Mai Ruvimbo US$20.00"), href: "/customers?overdue=1" }]);
+  });
+
+  it("with a credit block, old debt stops new credit except by the owner", async () => {
+    const s = await makeShop();
+    const c = await debtor(s, [[20, 500]]);
+    const bread = await addProduct(s, "QA Bread", 100, 75, 10);
+    const onCredit = (who: typeof s.owner) => call(who, "complete_sale", { p: saleInput([[bread, 1]], [], { customer_id: c, allow_credit: true }) });
+    await call(s.owner, "save_settings", { p: { creditBlockDays: 30 } });
+    await onCredit(s.cashier); // 20 days old: allowed
+    await call(s.owner, "save_settings", { p: { creditBlockDays: 14 } });
+    await expect(onCredit(s.cashier)).rejects.toThrow("Mai Ruvimbo has US$5.00 unpaid for more than 14 days. Take a payment before giving more credit.");
+    await onCredit(s.owner);
+  });
+});
