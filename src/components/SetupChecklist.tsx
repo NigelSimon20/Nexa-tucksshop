@@ -3,7 +3,7 @@
 // Phase 6.7: the first-day checklist on the owner's dashboard, until everything is done or the
 // owner hides it.
 
-import Link from "next/link";
+import { NavLink } from "@/components/Shell";
 import { useSyncExternalStore } from "react";
 import { Card } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
@@ -48,9 +48,9 @@ export function SetupChecklist() {
               {s.done ? (
                 <span className="text-muted line-through">{s.label}</span>
               ) : (
-                <Link href={s.href} className="font-semibold text-link hover:underline">
+                <NavLink href={s.href} className="font-semibold text-link hover:underline">
                   {s.label}
-                </Link>
+                </NavLink>
               )}
               <span className="sr-only">{s.done ? " (done)" : " (to do)"}</span>
               {!s.done && <span className="block text-sm text-muted">{s.hint}</span>}

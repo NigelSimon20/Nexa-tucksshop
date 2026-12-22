@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { BarChart } from "@/components/BarChart";
 import { SetupChecklist } from "@/components/SetupChecklist";
+import { NavLink } from "@/components/Shell";
 import { CashierSelect, PeriodPicker } from "@/components/PeriodPicker";
 import { Badge, Card, Empty, StatCard, Table, Td } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
@@ -120,9 +121,9 @@ export default function DashboardPage() {
         <Card
           title="Needs restocking"
           action={
-            <Link href="/stock" className="text-sm text-link hover:underline">
+            <NavLink href="/stock" className="text-sm text-link hover:underline">
               All stock
-            </Link>
+            </NavLink>
           }
         >
           {restock.length ? (

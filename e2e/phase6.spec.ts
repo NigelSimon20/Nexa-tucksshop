@@ -1,5 +1,6 @@
 // Round 2, Phase 6: product improvements, on screen. Leaves the e2e shop's data as it found it.
 import { expect, test, type Page } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
 import { SHOP, signIn } from "./helpers";
 
 async function sell(page: Page, product: RegExp) {
@@ -211,11 +212,20 @@ test("6.6 sidebar pages load only when about to be used; an offline banner; What
 });
 
 test("6.7 first-day checklist on the dashboard; products from the starter list", async ({ page }) => {
+  // By now the earlier tests have done all six steps, and a finished checklist hides itself. Move
+  // today's ZiG rates back a day (the latest rate stays the same) so one step is open again.
+  const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
+  const { data: shop } = await admin.from("shops").select("id").eq("code", SHOP).single();
+  const since = new Date(Date.now() - 36 * 3600_000).toISOString();
+  const { data: recent } = await admin.from("rates").select("id, at").eq("shop_id", shop!.id).gte("at", since);
+  for (const r of recent ?? []) await admin.from("rates").update({ at: new Date(Date.parse(r.at) - 36 * 3600_000).toISOString() }).eq("id", r.id);
+  try {
   await signIn(page, "chipo");
   await page.goto("/dashboard");
   const card = page.locator("section", { has: page.getByRole("heading", { name: /^First day: \d of 6 done$/ }) });
   await expect(card).toBeVisible();
   await expect(card.getByText("Add your products (done)")).toBeAttached(); // the e2e shop has products
+  await expect(card.getByRole("link", { name: "Set today's ZiG rate" })).toBeVisible();
 
   await page.goto("/products?starter=1");
   const list = page.getByRole("dialog", { name: "Starter list" });
@@ -232,6 +242,9 @@ test("6.7 first-day checklist on the dashboard; products from the starter list",
   await expect(card).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("heading", { name: /^First day/ })).toHaveCount(0);
+  } finally {
+    for (const r of recent ?? []) await admin.from("rates").update({ at: r.at }).eq("id", r.id);
+  }
 });
 
 test("6.8 on a phone the owner starts from 'Today so far' and can send the day on WhatsApp", async ({ page }) => {

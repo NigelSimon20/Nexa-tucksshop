@@ -341,7 +341,7 @@ export function OfflineBanner() {
  * about to use it (pointer over it, keyboard focus, or a finger touching it), not all twenty at
  * every page load; never with the phone's data saver on.
  */
-function NavLink(props: ComponentProps<typeof Link>) {
+export function NavLink(props: ComponentProps<typeof Link>) {
   const router = useRouter();
   const warm = () => {
     const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;

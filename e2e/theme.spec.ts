@@ -81,7 +81,7 @@ test("the quick toggle switches at once, survives a reload, and follows the user
   await page.getByRole("tab", { name: "Light" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   // Wait for the account to be updated before reloading.
-  await Promise.all([page.waitForResponse((r) => r.url().includes("/rpc/set_theme")), page.getByRole("button", { name: "Dark mode" }).first().click()]);
+  await Promise.all([page.waitForResponse((r) => r.url().includes("/rpc/set_theme") && (r.request().postData() ?? "").includes("dark")), page.getByRole("button", { name: "Dark mode" }).first().click()]);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.getByRole("tab", { name: "Dark" })).toHaveAttribute("aria-selected", "true");
   await page.reload();

@@ -1,4 +1,79 @@
-# Release notes: QA audit fixes
+# Release notes
+
+## Round 2: retest fixes and product improvements
+
+Every RT finding and Phase 6 feature, its commit and how it was verified. Money stays in integer cents; average cost keeps 4 decimals. Migrations 024 to 035 are applied to the hosted Supabase. DB and browser tests ran against the hosted project: each run creates a temporary shop and removes it afterwards.
+
+### Release checks (Phase 7)
+
+| Check | Result |
+|---|---|
+| Typecheck, lint | Clean on the final commit |
+| Unit tests (`npm test`) | 74 passed |
+| DB tests (`npm run test:db`, hosted Supabase) | 147 passed, 9 files. Includes the Phase 0 P&L test: net **−2.35** (`tests/db/retest-day.test.ts`) |
+| Browser tests (`npm run test:e2e`, production build) | 53 passed. The first full run had 3 failures, fixed in the release commit: two theme saves could reach the server out of order (now sent one at a time); two dashboard links prefetched in the background (now on intent only); the checklist test depended on earlier tests |
+| Cashier permissions | `e2e/auth.spec.ts`: 403 on every owner page, including `/today`. `tests/db/security.test.ts`: cashiers are refused every owner/manager function, including correct_cost, receive_stock and approve_stock_take |
+| Dark mode | `e2e/theme.spec.ts`: automated contrast check (4.5:1) on ten main pages and the payment dialog in both themes. **Still to do by hand:** look at the main screens on a phone and a laptop |
+| RT-01 to RT-14 re-run by hand | **Still to do by hand**, on the live site, after the push. Each has an automated test (below) |
+| CI | Runs on push to `main` (local Supabase in GitHub Actions, build, bundle check, browser tests, ledger check) |
+
+### Phase 0: safety net
+
+| ID | Commit | What changed | Verified by |
+|---|---|---|---|
+| (none) | `8c5c014` | The retest day replayed through the real database functions: P&L net −2.35; a shift's Expected = float + every cash movement | `tests/db/retest-day.test.ts` |
+| (none) | `888e993` | A shop can be deleted again (the audit trigger skips shops being deleted) | DB tests clean up their shops |
+
+### Phases 1 to 3: RT fixes
+
+| ID | Commit | What changed | Verified by |
+|---|---|---|---|
+| RT-01 | `03fe647` | Cash on hand comes from `cash_on_hand()`: each till's last count or float plus every movement since, plus cash outside shifts. Every shift is its own drawer; the cards add them up | `tests/db/retest-day.test.ts` (failed first, marked `it.fails` in Phase 0) |
+| RT-02 | `03fe647` | Cash can't be paid out that the drawer doesn't have; owner/manager override with a reason, written to the audit log | `tests/db/retest-day.test.ts` "RT-02" |
+| RT-03 | `d6e9886` | Cost correction starts blank; the effect shows 0.00 until a cost is typed | `tests/domain/pricing.test.ts` |
+| RT-04 | `d6e9886` | Deciding a stock take or approving a counted shift resolves its notification | `tests/db/round2.test.ts` |
+| RT-05 | `d6e9886` | Last sign-in follows every sign-in | `tests/db/round2.test.ts` |
+| RT-06 | `d6e9886` | Saving a shift count no longer opens an "Open shift" dialog | `e2e/round2.spec.ts` |
+| RT-07 | `d6e9886` | Setting "Counts must be approved by someone else"; settings now merge | `tests/db/round2.test.ts` |
+| RT-08 | `d6e9886` | No blank till filter chip; every chip has a label and aria-pressed | `e2e/round2.spec.ts` |
+| RT-09 | `d6e9886` | On a phone, Close shift and Held sales are in a till menu | `e2e/round2.spec.ts` |
+| RT-10 | `59d1245` | Import: a new product's stock becomes opening stock at the imported cost | `tests/domain/productImport.test.ts`, `tests/db/round2.test.ts` |
+| RT-11 | `59d1245` | Every rejected import row says why; download with a reason column | `tests/domain/productImport.test.ts` |
+| RT-12 | `59d1245` | Import preview ("2 new · 1 update · 2 errors") with Confirm/Cancel; nothing written first | `tests/domain/productImport.test.ts` |
+| RT-13 | `59d1245` | Match by SKU, then barcode, then name; empty columns keep existing values | `tests/domain/productImport.test.ts`, `tests/db/round2.test.ts` |
+| RT-14 | `59d1245` | The audit log shows the real refund amount | `tests/db/round2.test.ts` |
+
+### Phase 4: dark mode
+
+| Commit | What changed | Verified by |
+|---|---|---|
+| `9d99965` | Light / Dark / Match my phone, saved with the account; receipts stay black on white | `e2e/theme.spec.ts` (contrast in both themes), `tests/domain/theme.test.ts` |
+
+### Phase 5: areas the retest didn't cover
+
+| Commit | What changed | Verified by |
+|---|---|---|
+| `217d016` | An owner's password reset clears the lockout; the first password change no longer loops; the receipt tap guard no longer restarts on re-render; console order and phone layout | `e2e/password.spec.ts`, `e2e/flows.spec.ts`, `tests/db/security.test.ts` |
+
+### Phase 6: product improvements
+
+| # | Commit | What changed | Verified by |
+|---|---|---|---|
+| 6.1 | `20c8c65` | Training mode (banner, "TRAINING – NOT A RECEIPT") and Start fresh, confirmed by typing the shop code | `tests/db/phase6.test.ts`, `e2e/phase6.spec.ts` |
+| 6.2 | `ec61df0` | Drawer limit per currency with a "Make a cash drop" alert; WhatsApp message to the owner when a shift closes with a difference | `tests/db/phase6.test.ts`, `tests/domain/owner.test.ts`, `e2e/phase6.spec.ts` |
+| 6.3 | `498a49d` | Decimal quantities (kg, m), pack size, bulk price; line total = round(qty × price) | `tests/db/phase6.test.ts`, `tests/domain/units.test.ts`, `e2e/phase6.spec.ts` |
+| 6.4 | `10e6dfa` | Expiry dates per received batch; "Expiring in 7 days"; "Sell first" on the till | `tests/db/phase6.test.ts`, `tests/domain/expiry.test.ts`, `e2e/phase6.spec.ts` |
+| 6.5 | `e1fb726` | WhatsApp reminder per customer; weekly "Debts over 30 days" notice; optional credit block after N days | `tests/db/phase6.test.ts`, `tests/domain/debt.test.ts`, `e2e/phase6.spec.ts` |
+| 6.6 | `ae19f94` | Offline banner; links prefetch on hover/focus/touch only; 58 mm Bluetooth (ESC/POS) or WhatsApp receipts | `tests/domain/receiptText.test.ts`, `e2e/phase6.spec.ts`. Bluetooth not tested on a real printer |
+| 6.7 | `06473e4` | Starter product list; "First day" checklist | `tests/domain/setup.test.ts`, `e2e/phase6.spec.ts` |
+| 6.8 | `deb0891` | "Today so far" for the owner's phone; end-of-day WhatsApp summary; alerts when someone else voids a sale or gives a discount above the cashier limit | `tests/db/phase6.test.ts`, `tests/domain/owner.test.ts`, `e2e/phase6.spec.ts` |
+| 6.9 | (none) | Branches, EcoCash API, ZIMRA FDMS and presets: not built, as the brief asks | (none) |
+
+WhatsApp messages are wa.me links: the app fills in the message and a person presses Send. Nothing is sent by a server, so the weekly debt notice is created when an owner or manager opens the app.
+
+---
+
+# Round 1: QA audit fixes
 
 Every finding from the QA brief, the commit that fixes it, and how it was verified. Commits are on `main` after `d16a2ae` (the last pushed commit). Money is integer cents throughout.
 

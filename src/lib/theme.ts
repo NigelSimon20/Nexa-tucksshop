@@ -93,13 +93,19 @@ function setLocal(c: ThemeChoice, at = Date.now()) {
 }
 
 /** Change the theme now, and save it with the account when signed in. */
-export async function setTheme(c: ThemeChoice): Promise<void> {
+export function setTheme(c: ThemeChoice): Promise<void> {
   setLocal(c);
-  if (!isSupabaseConfigured()) return;
-  const sb = getSupabase();
-  const { data } = await sb.auth.getSession();
-  if (data.session) await sb.rpc("set_theme", { p_theme: c });
+  if (!isSupabaseConfigured()) return Promise.resolve();
+  // One save at a time, in order: two quick changes sent side by side could reach the server
+  // the wrong way round and leave the account on the older choice.
+  saving = saving.catch(() => undefined).then(async () => {
+    const sb = getSupabase();
+    const { data } = await sb.auth.getSession();
+    if (data.session) await sb.rpc("set_theme", { p_theme: c });
+  });
+  return saving;
 }
+let saving: Promise<void> = Promise.resolve();
 
 function subscribe(l: () => void) {
   start();
