@@ -258,7 +258,8 @@ describe("SEC-8: audit log", () => {
     expect(by("sale.void")).toEqual([s.ownerId]);
     expect(by("product.price")).toEqual([s.ownerId]);
     expect(by("rate.set")).toEqual([s.ownerId, s.ownerId]); // shop creation, then 30
-    expect(by("shop.settings")).toEqual([s.ownerId]);
+    // The first entry is makeShop() turning requireShift off with the service role (no user).
+    expect(by("shop.settings")).toEqual([null, s.ownerId]);
     expect(by("customer.payment")).toEqual([s.cashierId]);
     expect(by("staff.update")).toEqual([s.ownerId]);
     const price = data!.find((r) => r.action === "product.price")!;
