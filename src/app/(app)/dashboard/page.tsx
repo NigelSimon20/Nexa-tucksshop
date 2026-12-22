@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { BarChart } from "@/components/BarChart";
+import { SetupChecklist } from "@/components/SetupChecklist";
 import { CashierSelect, PeriodPicker } from "@/components/PeriodPicker";
 import { Badge, Card, Empty, StatCard, Table, Td } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
@@ -56,6 +57,8 @@ export default function DashboardPage() {
           Open till
         </Link>
       </div>
+
+      <SetupChecklist />
 
       <div className="flex flex-wrap gap-2">
         <PeriodPicker period={period} setPeriod={setPeriod} custom={custom} setCustom={setCustom} />

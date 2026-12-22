@@ -11,12 +11,15 @@ import { downloadCsv, parseCsv, unguardCell } from "@/lib/csv";
 import { dateTime, money, parseMoney } from "@/lib/format";
 import type { Product } from "@/lib/types";
 import { parseQty, qtyText } from "@/lib/domain/units";
+import { StarterProductsModal } from "@/components/StarterProducts";
 
 export default function ProductsPage() {
   const { db, saveProduct, toggleFavourite, refresh } = useShop();
   const [q, setQ] = useState("");
   const [level, setLevel] = useState("");
   const [editing, setEditing] = useState<Product | "new" | null>(null);
+  // Phase 6.7: the first-day checklist links here with ?starter=1 (this page only renders in the browser, once data is loaded).
+  const [starter, setStarter] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("starter") === "1");
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const [plan, setPlan] = useState<ImportPlan | null>(null);
   const [importing, setImporting] = useState(false);
@@ -91,10 +94,14 @@ export default function ProductsPage() {
                 e.target.value = ""; // the same file can be chosen again after Cancel
                 if (f) void importCsv(f);
               }} />
+            <Button variant="secondary" onClick={() => setStarter(true)}>
+              Starter list
+            </Button>
             <Button onClick={() => setEditing("new")}>Add product</Button>
           </>
         }
       />
+      {starter && <StarterProductsModal onClose={() => setStarter(false)} />}
       {importMsg && <p className="mb-3 whitespace-pre-line rounded-lg bg-brand-50 p-3 text-sm">{importMsg}</p>}
       {plan && (
         <Modal open onClose={() => !importing && setPlan(null)} title="Check the import" wide>

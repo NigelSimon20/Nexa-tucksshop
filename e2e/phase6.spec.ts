@@ -209,3 +209,27 @@ test("6.6 sidebar pages load only when about to be used; an offline banner; What
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 });
+
+test("6.7 first-day checklist on the dashboard; products from the starter list", async ({ page }) => {
+  await signIn(page, "chipo");
+  await page.goto("/dashboard");
+  const card = page.locator("section", { has: page.getByRole("heading", { name: /^First day: \d of 6 done$/ }) });
+  await expect(card).toBeVisible();
+  await expect(card.getByText("Add your products (done)")).toBeAttached(); // the e2e shop has products
+
+  await page.goto("/products?starter=1");
+  const list = page.getByRole("dialog", { name: "Starter list" });
+  await list.getByRole("button", { name: "Select none" }).click();
+  await list.getByRole("checkbox", { name: "Kapenta 100g" }).check();
+  await list.getByLabel("Kapenta 100g price (USD)").fill("1.60");
+  await list.getByRole("button", { name: "Add 1 product", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Products added" })).toContainText("1 product added");
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.locator("tr", { hasText: "Kapenta 100g" })).toContainText("US$1.60");
+
+  await page.goto("/dashboard");
+  await card.getByRole("button", { name: "Hide" }).click();
+  await expect(card).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: /^First day/ })).toHaveCount(0);
+});
