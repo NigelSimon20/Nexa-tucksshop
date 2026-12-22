@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Icons } from "@/components/icons";
 import { belowCostWarning } from "@/lib/domain/pricing";
+import { OPENING_IMPORT_REF, planImport, planSummary, rejectedRows, type ImportPlan } from "@/lib/domain/productImport";
 import { Button, Card, Checkbox, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, StockBadge, Table, Td, attempt, useErrorAbout } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
 import { stockStatus, userName } from "@/lib/data/selectors";
@@ -11,11 +12,13 @@ import { dateTime, money, parseMoney } from "@/lib/format";
 import type { Product } from "@/lib/types";
 
 export default function ProductsPage() {
-  const { db, saveProduct, toggleFavourite } = useShop();
+  const { db, saveProduct, toggleFavourite, refresh } = useShop();
   const [q, setQ] = useState("");
   const [level, setLevel] = useState("");
   const [editing, setEditing] = useState<Product | "new" | null>(null);
   const [importMsg, setImportMsg] = useState<string | null>(null);
+  const [plan, setPlan] = useState<ImportPlan | null>(null);
+  const [importing, setImporting] = useState(false);
   const file = useRef<HTMLInputElement>(null);
 
   const list = db.products
@@ -32,38 +35,41 @@ export default function ProductsPage() {
   const importCsv = async (f: File) => {
     // Cells we guarded against formulas on export (BUG-23) read back as typed.
     const rows = parseCsv(await f.text()).map((r) => r.map(unguardCell));
-    const [head, ...body] = rows;
-    if (!head) return setImportMsg("The file is empty.");
-    // "price (USD)" as exported (BUG-22) and plain "price" both match.
-    const col = (n: string) => head.findIndex((h) => h.trim().toLowerCase().replace(/\s*\((usd|%)\)$/, "") === n);
-    const [iName, iCat, iPrice, iCost, iBarcode, iReorder] = ["name", "category", "price", "avg_cost", "barcode", "reorder_at"].map(col);
-    if (iName! < 0 || iPrice! < 0) return setImportMsg('The first row must include at least "name" and "price" columns.');
-    let added = 0;
-    const problems: string[] = [];
-    for (const [i, r] of body.entries()) {
-      const price = parseMoney(r[iPrice!] ?? "");
-      if (!r[iName!]?.trim() || Number.isNaN(price)) {
-        problems.push(`row ${i + 2}`);
-        continue;
-      }
-      const existing = db.products.find((p) => p.name.toLowerCase() === r[iName!]!.trim().toLowerCase());
+    if (!rows.length) return setImportMsg("The file is empty.");
+    setImportMsg(null);
+    setPlan(planImport(db.products, rows)); // RT-12: nothing is written until the owner confirms
+  };
+
+  const applyImport = async (p: ImportPlan) => {
+    setImporting(true);
+    const failed: string[] = [];
+    let done = 0;
+    for (const c of p.creates) {
       try {
-        await saveProduct({
-          ...(existing ?? { stock: 0, unit: "pcs", favourite: false, active: true }),
-          id: existing?.id,
-          name: r[iName!]!.trim(),
-          category: (iCat! >= 0 && r[iCat!]?.trim()) || existing?.category || "Groceries",
-          priceMinor: price,
-          avgCostMinor: iCost! >= 0 && r[iCost!] ? parseMoney(r[iCost!]!) || 0 : existing?.avgCostMinor ?? 0,
-          barcode: (iBarcode! >= 0 && r[iBarcode!]?.trim()) || existing?.barcode || "",
-          reorderAt: iReorder! >= 0 ? Number(r[iReorder!]) || 0 : existing?.reorderAt ?? 0,
-        });
-        added++;
-      } catch {
-        problems.push(`row ${i + 2}`);
+        await saveProduct(
+          { name: c.name, category: c.category, priceMinor: c.priceMinor, avgCostMinor: c.avgCostMinor, stock: c.stock, barcode: c.barcode, reorderAt: c.reorderAt, unit: "pcs", favourite: c.favourite, active: true },
+          { sku: c.sku, openingRef: OPENING_IMPORT_REF, reload: false },
+        );
+        done++;
+      } catch (e) {
+        failed.push(`Row ${c.row}: ${(e as Error).message}`);
       }
     }
-    setImportMsg(`${added} products imported or updated.${problems.length ? ` Skipped: ${problems.join(", ")}.` : ""}`);
+    for (const u of p.updates) {
+      try {
+        await saveProduct(u.next, { reload: false });
+        done++;
+      } catch (e) {
+        failed.push(`Row ${u.row}: ${(e as Error).message}`);
+      }
+    }
+    await refresh(["products", "stock"]);
+    setImporting(false);
+    setPlan(null);
+    const skipped = p.errors.length + failed.length;
+    setImportMsg(
+      [`${done} product${done === 1 ? "" : "s"} imported or updated.`, ...p.notes, ...(skipped ? [`${skipped} row${skipped === 1 ? "" : "s"} not imported:`, ...p.errors.map((e) => e.reason), ...failed] : [])].join("\n"),
+    );
   };
 
   return (
@@ -79,12 +85,72 @@ export default function ProductsPage() {
             <Button variant="secondary" onClick={() => file.current?.click()}>
               Import
             </Button>
-            <input aria-label="CSV file to import" ref={file} type="file" accept=".csv,text/csv" hidden onChange={(e) => e.target.files?.[0] && void importCsv(e.target.files[0])} />
+            <input aria-label="CSV file to import" ref={file} type="file" accept=".csv,text/csv" hidden onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = ""; // the same file can be chosen again after Cancel
+                if (f) void importCsv(f);
+              }} />
             <Button onClick={() => setEditing("new")}>Add product</Button>
           </>
         }
       />
-      {importMsg && <p className="mb-3 rounded-lg bg-brand-50 p-3 text-sm">{importMsg}</p>}
+      {importMsg && <p className="mb-3 whitespace-pre-line rounded-lg bg-brand-50 p-3 text-sm">{importMsg}</p>}
+      {plan && (
+        <Modal open onClose={() => !importing && setPlan(null)} title="Check the import" wide>
+          <p className="font-semibold">{planSummary(plan)}</p>
+          {plan.creates.length > 0 && (
+            <div className="mt-3">
+              <h3 className="text-sm font-semibold">New products</h3>
+              <ul className="mt-1 max-h-40 overflow-auto text-sm text-slate-600">
+                {plan.creates.map((c) => (
+                  <li key={c.row}>
+                    {c.name}: {money(c.priceMinor)}
+                    {c.stock ? `, opening stock ${c.stock} at ${money(c.avgCostMinor)}` : ""}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {plan.updates.length > 0 && (
+            <div className="mt-3">
+              <h3 className="text-sm font-semibold">Updates</h3>
+              <ul className="mt-1 max-h-40 overflow-auto text-sm text-slate-600">
+                {plan.updates.map((u) => (
+                  <li key={u.row}>
+                    {u.product.name}: {u.changes.join(", ")}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {plan.notes.map((n) => (
+            <p key={n} className="mt-3 text-sm text-slate-600">
+              {n}
+            </p>
+          ))}
+          {plan.errors.length > 0 && (
+            <div className="mt-3">
+              <h3 className="text-sm font-semibold text-red-700">Not imported</h3>
+              <ul className="mt-1 max-h-40 overflow-auto text-sm text-red-700">
+                {plan.errors.map((e) => (
+                  <li key={e.row}>{e.reason}</li>
+                ))}
+              </ul>
+              <Button variant="secondary" className="mt-2" onClick={() => downloadCsv("rejected-rows.csv", rejectedRows(plan))}>
+                Download rejected rows
+              </Button>
+            </div>
+          )}
+          <div className="mt-5 flex justify-end gap-2">
+            <Button variant="secondary" disabled={importing} onClick={() => setPlan(null)}>
+              Cancel
+            </Button>
+            <Button disabled={importing || !(plan.creates.length + plan.updates.length)} onClick={() => void applyImport(plan)}>
+              {importing ? "Importing…" : `Confirm import (${plan.creates.length + plan.updates.length})`}
+            </Button>
+          </div>
+        </Modal>
+      )}
       <div className="mb-4 flex flex-wrap gap-2">
         <Input aria-label="Search products" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, SKU or barcode" className="w-80" />
         <Select value={level} onChange={(e) => setLevel(e.target.value)} className="w-48" aria-label="Stock level">

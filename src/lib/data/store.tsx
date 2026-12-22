@@ -252,7 +252,7 @@ async function rpc<T = void>(fn: string, args: Record<string, unknown>, topics: 
     throw toUserError(e);
   }
   if (res.error) throw toUserError(res.error);
-  await reload(topics);
+  if (topics.length) await reload(topics); // an empty reload would never resolve
   return res.data as T;
 }
 
@@ -363,7 +363,8 @@ function useStoreValue() {
     },
 
     // ---------- Products & stock ----------
-    async saveProduct(p: Omit<Product, "id" | "sku"> & { id?: string }) {
+    /** `sku` and `openingRef` apply to a new product only (RT-10/13: the product import). */
+    async saveProduct(p: Omit<Product, "id" | "sku"> & { id?: string }, opts: { sku?: string; openingRef?: string; reload?: boolean } = {}) {
       await rpc(
         "save_product",
         {
@@ -371,12 +372,16 @@ function useStoreValue() {
             id: p.id ?? null, barcode: p.barcode, name: p.name, category: p.category, price_minor: p.priceMinor,
             // Cost and stock are only set when a product is created. After that, goods received and
             // cost corrections change the cost; adjustments, stock takes and sales change the stock.
-            ...(p.id ? {} : { avg_cost_minor: p.avgCostMinor, stock: p.stock }),
+            ...(p.id ? {} : { avg_cost_minor: p.avgCostMinor, stock: p.stock, sku: opts.sku || null, opening_ref: opts.openingRef ?? null }),
             reorder_at: p.reorderAt, unit: p.unit, favourite: p.favourite, active: p.active,
           },
         },
-        ["products"],
+        opts.reload === false ? [] : ["products", "stock"],
       );
+    },
+    /** Reload parts of the data, e.g. once after a batch of writes made with reload: false. */
+    async refresh(topics: Topic[]) {
+      if (topics.length) await reload(topics);
     },
     async correctCost(productId: string, newCostMinor: number, note: string) {
       await rpc("correct_cost", { p: { product_id: productId, new_cost_minor: newCostMinor, note } }, ["products", "stock"]);

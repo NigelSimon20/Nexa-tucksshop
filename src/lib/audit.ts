@@ -7,7 +7,7 @@ import { money } from "./format";
 export const AUDIT_GROUPS = {
   sales: ["sale.void", "expense.void"],
   stock: ["product.create", "product.price", "product.cost_correction", "stock.adjust", "stock_take.approve", "stock_take.reject"],
-  money: ["shift.approve", "customer.payment", "supplier.payment", "rate.set", "cash.drawer", "sale.return", "supplier.return"],
+  money: ["shift.approve", "customer.payment", "supplier.payment", "rate.set", "cash.drawer", "cash.override", "sale.return", "supplier.return"],
   staff: ["staff.add", "staff.update", "staff.remove", "shop.settings"],
   subscription: ["subscription.confirm", "subscription.reject", "subscription.reverse"],
 } as const;
@@ -24,7 +24,7 @@ function changes(before: Row | null, after: Row | null, fields: string[]): strin
     .join("; ");
 }
 
-export function describeAudit(e: AuditEntry, db: Pick<DB, "products" | "customers" | "suppliers">): string {
+export function describeAudit(e: AuditEntry, db: Pick<DB, "products" | "customers" | "suppliers"> & Partial<Pick<DB, "returns">>): string {
   const a = (e.after ?? {}) as Row;
   const b = (e.before ?? {}) as Row;
   const product = (id: unknown) => db.products.find((p) => p.id === id)?.name ?? "a product";
@@ -48,8 +48,16 @@ export function describeAudit(e: AuditEntry, db: Pick<DB, "products" | "customer
       return `Approved cash-up of shift ${str(a.number)}: ${money(num(a.over_short_usd_minor))} over/short. Reason given: ${str(a.difference_reason)}`;
     case "cash.drawer":
       return `${a.kind === "float" ? "Added" : a.kind === "drop" ? "Took out" : "Paid out as petty cash"} ${money(Math.abs(num(a.amount_minor)), a.currency === "ZWG" ? "ZWG" : "USD")}: ${str(a.note)}`;
-    case "sale.return":
-      return `Return ${str(a.number)}: refunded ${money(num(a.refund_minor), a.refund_currency === "ZWG" ? "ZWG" : "USD")} by ${str(a.refund_method)}. ${str(a.reason)}`;
+    case "sale.return": {
+      // RT-14: entries written before the fix logged the return before its amount was set (0.00);
+      // the return itself has the real refund.
+      const r = num(a.refund_minor) ? null : db.returns?.find((x) => x.id === e.entityId);
+      const refund = r ? r.refundMinor : num(a.refund_minor);
+      const currency = (r ? r.refundCurrency : a.refund_currency) === "ZWG" ? "ZWG" : "USD";
+      return `Return ${str(a.number)}: refunded ${money(refund, currency)} by ${str(a.refund_method)}. ${str(a.reason)}`;
+    }
+    case "cash.override":
+      return `Paid out ${money(Math.abs(num(a.amount_minor)), a.currency === "ZWG" ? "ZWG" : "USD")} (${str(a.kind).replace("_", " ")} ${str(a.ref)}) with only ${money(num(b.in_drawer), b.currency === "ZWG" ? "ZWG" : "USD")} in the drawer. Reason: ${str(a.reason)}`;
     case "supplier.return":
       return `Returned goods worth ${money(num(a.total_minor))} to ${db.suppliers.find((x) => x.id === a.supplier_id)?.name ?? "a supplier"} (${str(a.number)})`;
     case "rate.set":
