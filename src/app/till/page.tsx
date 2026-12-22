@@ -6,7 +6,7 @@ import { setTheme, useTheme } from "@/lib/theme";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { FullScreenSpinner } from "@/components/Shell";
+import { FullScreenSpinner, TrainingBanner } from "@/components/Shell";
 import { Icons } from "@/components/icons";
 import { Button, ErrorText, Input, Modal } from "@/components/ui";
 import { PaymentModal } from "@/components/till/PaymentModal";
@@ -247,6 +247,7 @@ function Till() {
   const sync = syncStatus({ pending: store.outbox.pending, failed: store.outbox.failed.length, online, remote: store.supabase });
   return (
     <div className="flex h-dvh flex-col bg-surface-3">
+      <TrainingBanner />
       <header className="flex items-center justify-between gap-3 bg-navy-950 px-4 py-2.5 text-white">
         <div className="flex min-w-0 items-center gap-4">
           <Link href={me.role === "cashier" ? "/sales" : "/dashboard"} aria-label="Back" className="flex items-center gap-1.5 text-slate-200 hover:text-white">

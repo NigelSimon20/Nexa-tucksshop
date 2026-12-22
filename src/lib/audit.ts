@@ -8,7 +8,7 @@ export const AUDIT_GROUPS = {
   sales: ["sale.void", "expense.void"],
   stock: ["product.create", "product.price", "product.cost_correction", "stock.adjust", "stock_take.approve", "stock_take.reject"],
   money: ["shift.approve", "customer.payment", "supplier.payment", "rate.set", "cash.drawer", "cash.override", "sale.return", "supplier.return"],
-  staff: ["staff.add", "staff.update", "staff.remove", "shop.settings"],
+  staff: ["staff.add", "staff.update", "staff.remove", "shop.settings", "shop.start_fresh"],
   subscription: ["subscription.confirm", "subscription.reject", "subscription.reverse"],
 } as const;
 
@@ -74,6 +74,8 @@ export function describeAudit(e: AuditEntry, db: Pick<DB, "products" | "customer
       return b.must_change_password === false && a.must_change_password === true
         ? `Reset the password of ${str(a.full_name)}`
         : `Changed ${str(a.full_name)}: ${changes(b, a, ["role", "status", "full_name"]) || "password reset"}`;
+    case "shop.start_fresh":
+      return `Started fresh: removed ${num(b.sales)} practice sale(s), ${num(b.shifts)} shift(s), ${num(b.expenses)} expense(s) and ${num(b.deliveries)} deliveries; stock and balances set to zero`;
     case "shop.settings": {
       const s = changes(b, a, ["name", "phone", "address", "expense_categories"]);
       const settings = changes((b.settings ?? {}) as Row, (a.settings ?? {}) as Row, ["receiptWidth", "maxDiscountPct", "requireShift", "receiptFooter", "vatRegistered", "tin"]);

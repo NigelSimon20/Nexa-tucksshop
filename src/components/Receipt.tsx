@@ -22,6 +22,7 @@ export function Receipt({ db, sale }: { db: DB; sale: Sale }) {
         <div>Tel {db.shop.phone}</div>
         {db.settings.vatRegistered && <div className="font-bold">TAX INVOICE{db.settings.tin ? ` · TIN ${db.settings.tin}` : ""}</div>}
       </div>
+      {db.settings.trainingMode && <div className="mt-1 text-center font-bold">*** TRAINING – NOT A RECEIPT ***</div>}
       {hr}
       <div className="font-bold">{sale.number}</div>
       <div>{dateLong(sale.at)}</div>

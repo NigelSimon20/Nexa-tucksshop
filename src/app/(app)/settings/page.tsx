@@ -4,10 +4,11 @@ import { useState } from "react";
 import { Badge, Button, Card, Checkbox, ErrorText, Field, Input, PageHeader, Select, Table, Td, attempt } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
 import { AppearancePicker } from "@/components/ThemeToggle";
+import { TrainingCard } from "@/components/TrainingCard";
 import { dateTime } from "@/lib/format";
 
 export default function SettingsPage() {
-  const { db, setRate, saveShop, saveSettings, resetDemo, supabase } = useShop();
+  const { db, me, setRate, saveShop, saveSettings, resetDemo, supabase } = useShop();
   const [rate, setRateInput] = useState("");
   const [rateError, setRateError] = useState<string | null>(null);
   const [shop, setShop] = useState({ name: db.shop.name, phone: db.shop.phone, address: db.shop.address });
@@ -151,6 +152,8 @@ export default function SettingsPage() {
         </Button>
         {saved && <span className="text-sm text-emerald-700">Saved</span>}
       </div>
+
+      {db.shop.code && me?.role === "owner" && <TrainingCard />}
 
       <Card title="Connections (WhatsApp, EcoCash, ZIMRA)">
         <ul className="divide-y divide-line text-sm">

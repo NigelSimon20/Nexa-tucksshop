@@ -359,6 +359,8 @@ export interface Settings {
   tin: string;
   /** RT-07: an owner's or manager's own stock count needs someone else's approval. Unset: on when the shop has a manager. */
   countsNeedOtherApprover?: boolean;
+  /** Phase 6.1: practice mode; a banner shows on every screen and receipts say TRAINING. */
+  trainingMode?: boolean;
 }
 
 export interface HeldCart {

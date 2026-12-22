@@ -220,6 +220,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       )}
 
       <div className={cn(!cashier && "lg:pl-60")}>
+        <TrainingBanner />
         <StatusStrip />
         {db.shop.subscriptionStatus === "trial" && (
           <div className="bg-brand-50 px-4 py-2 text-sm text-fg lg:px-8">
@@ -295,6 +296,24 @@ export function FullScreenSpinner() {
   return (
     <div className="grid min-h-screen place-items-center bg-surface-2">
       <span className="h-8 w-8 animate-spin rounded-full border-4 border-brand-600 border-t-transparent" aria-label="Loading" />
+    </div>
+  );
+}
+
+/** Phase 6.1: on every screen while the shop is in training mode. */
+export function TrainingBanner() {
+  const { db, me } = useStore();
+  if (!db?.settings.trainingMode || !me) return null;
+  return (
+    <div role="note" aria-label="Training mode" className="bg-amber-400 px-4 py-1.5 text-center text-sm font-semibold text-black lg:px-8">
+      Training mode: sales here are practice.{" "}
+      {can(me.role, "owner") ? (
+        <Link href="/settings#training" className="underline">
+          Start fresh when you are ready
+        </Link>
+      ) : (
+        "The owner clears them before the shop goes live."
+      )}
     </div>
   );
 }

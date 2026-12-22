@@ -493,6 +493,13 @@ function useStoreValue() {
     async saveSettings(s: Settings) {
       await rpc("save_settings", { p: s }, ["shop"]);
     },
+    async setTrainingMode(on: boolean) {
+      await rpc("save_settings", { p: { trainingMode: on } }, ["shop"]);
+    },
+    /** Phase 6.1: remove the practice; the owner types the shop code to confirm. */
+    async startFresh(code: string) {
+      await rpc("start_fresh", { p_code: code }, ALL_TOPICS);
+    },
     async markRead(id?: string) {
       await rpc("mark_read", { p_id: id ?? null }, ["notifications"]);
     },
