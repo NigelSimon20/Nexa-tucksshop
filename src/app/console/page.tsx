@@ -66,13 +66,13 @@ export default function ConsolePage() {
 
   return (
     <div className="min-h-screen bg-canvas">
-      <header className="flex items-center justify-between bg-navy-950 px-6 py-4 text-white">
+      <header className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 bg-navy-950 px-4 py-4 text-white sm:px-6">
         <div>
           <span className="text-lg font-bold">Infinity Nexa console</span>
-          <span className="ml-3 text-slate-300">Nexa Tuckshop</span>
+          <span className="ml-3 hidden text-slate-300 sm:inline">Nexa Tuckshop</span>
         </div>
-        <div className="flex items-center gap-5">
-          <span className="text-slate-300">{session?.kind === "platform" ? session.name : ""}</span>
+        <div className="flex items-center gap-4">
+          <span className="hidden text-slate-300 sm:inline">{session?.kind === "platform" ? session.name : ""}</span>
           <ThemeToggle />
           <button className="underline" onClick={() => void signOut()}>
             Sign out
@@ -94,7 +94,7 @@ export default function ConsolePage() {
           <Card title="Subscription payments">
             <Table head={["Date", "Shop", "Method", "Reference", "Period", "Amount", "Status", ""]}>
               {payments.map((p) => (
-                <tr key={p.id}>
+                <tr key={p.id} data-at={p.at} data-status={p.status}>
                   <Td>{dateTime(p.at)}</Td>
                   <Td className="font-medium">{shopName(p.shopId)}</Td>
                   <Td>{p.method}</Td>

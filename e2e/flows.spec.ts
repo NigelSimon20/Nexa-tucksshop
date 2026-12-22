@@ -65,6 +65,7 @@ test("till: split EcoCash + cash payment gives US$2.20 change", async () => {
   const done = page.getByRole("dialog", { name: "Sale complete" });
   await expect(done.getByText("Give change")).toBeVisible();
   saleNumber = (await done.locator("text=/MAIN-S-\\d+/").first().innerText()).trim();
+  await page.waitForTimeout(450); // BUG-18: the receipt ignores taps for its first 400 ms
   await done.getByRole("button", { name: "New sale" }).click();
 });
 
@@ -86,7 +87,11 @@ test("ZiG cash gives ZiG change worked out in ZiG", async () => {
   // 50.00 − 0.80 × 26.75 = 28.60
   await expect(dialog.locator("text=Change >> xpath=..")).toContainText("ZiG28.60");
   await dialog.getByRole("button", { name: "Complete sale" }).click();
-  await page.getByRole("dialog", { name: "Sale complete" }).getByRole("button", { name: "New sale" }).click();
+  const done = page.getByRole("dialog", { name: "Sale complete" });
+  await expect(done.getByText("Give change")).toBeVisible();
+  await page.waitForTimeout(450); // BUG-18: the receipt ignores taps for its first 400 ms
+  await done.getByRole("button", { name: "New sale" }).click();
+  await expect(done).toHaveCount(0);
 });
 
 test("credit sale goes on the customer's account", async () => {
@@ -99,6 +104,7 @@ test("credit sale goes on the customer's account", async () => {
   await dialog.getByRole("button", { name: "Complete sale" }).click();
   const done = page.getByRole("dialog", { name: "Sale complete" });
   await expect(done.getByText(/put on Mai Ruvimbo's account/)).toBeVisible();
+  await page.waitForTimeout(450); // BUG-18: the receipt ignores taps for its first 400 ms
   await done.getByRole("button", { name: "New sale" }).click();
 });
 
@@ -118,6 +124,7 @@ test("receiving stock updates the average cost", async () => {
   await d.locator("input[inputmode=numeric]").first().fill("9");
   await d.locator("input[inputmode=decimal]").first().fill("0.55");
   await d.getByRole("button", { name: "Receive stock" }).click();
+  await expect(d).toHaveCount(0); // saved before leaving the page
   await page.goto("/products");
   // (1 × 0.45 + 9 × 0.55) / 10 = 0.54
   const row = page.locator("tr", { hasText: "Salt 1kg" });
@@ -182,9 +189,11 @@ test("cashier sees a limited menu", async () => {
   await signIn("tatenda");
   await page.waitForURL("**/till");
   await page.goto("/sales");
-  const nav = page.locator("aside nav");
-  await expect(nav).not.toContainText("Settings");
-  await expect(nav).not.toContainText("Reports");
+  // Cashiers get the bottom bar, not the owner sidebar (nav.spec checks its four jobs).
+  await expect(page.getByRole("heading", { name: "Sales" })).toBeVisible();
+  await expect(page.locator("aside nav")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Settings" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /^Reports/ })).toHaveCount(0);
 });
 
 test("BUG-11: a cashier who types /settings gets Not allowed (HTTP 403)", async () => {
@@ -214,6 +223,21 @@ test("admin console: password, then a two-factor code, then confirm a subscripti
   await dialog.getByRole("button", { name: "Confirm payment" }).click();
   await expect(row.getByText("confirmed")).toBeVisible();
   await expect(row.getByText("E2E admin")).toBeVisible();
+  // BUG-30: who decided and when, shown on the row.
+  await expect(row.getByText(/E2E admin, \d{1,2} \w{3}/)).toBeVisible();
+
+  // BUG-31: pending payments first, then newest first; and usable on a phone (no sideways scroll of the page).
+  const dates = await page.locator("tbody tr").evaluateAll((rows) => rows.map((r) => (r as HTMLElement).dataset.at ?? ""));
+  const statuses = await page.locator("tbody tr").evaluateAll((rows) => rows.map((r) => (r as HTMLElement).dataset.status ?? ""));
+  const pendingCount = statuses.filter((s) => s === "pending").length;
+  expect(statuses.slice(0, pendingCount).every((s) => s === "pending")).toBe(true);
+  const rest = dates.slice(pendingCount);
+  expect(rest).toEqual([...rest].sort().reverse());
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.reload();
+  await expect(page.locator("tbody tr").first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 720 });
 });
 
 test("phone layout: dashboard and till cart", async () => {

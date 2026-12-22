@@ -29,6 +29,10 @@ export async function POST(req: Request) {
     if (upd) throw new HttpError(400, upd.message);
     await admin.from("memberships").update({ must_change_password: false }).eq("user_id", user.id);
     await admin.from("login_attempts").delete().eq("login_key", key);
+    // A password change ends the old session, so sign in again with the new password: the fresh token
+    // (must_change_password now false) goes into this response's cookies, which the route guard reads.
+    const { error: again } = await sb.auth.signInWithPassword({ email: user.email, password: next });
+    if (again) throw new HttpError(400, "Password changed. Sign in again with your new password.");
     return json({ ok: true });
   });
 }

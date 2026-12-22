@@ -31,6 +31,9 @@ describe("cashier (BUG-11)", () => {
     ["save_shop", { p: { name: "Mine now" } }],
     ["submit_subscription_payment", { p: { method: "EcoCash", reference: "X", months: 1, currency: "USD", amount_minor: 500 } }],
     ["platform_shops", {}],
+    ["correct_cost", { p: { product_id: "00000000-0000-0000-0000-000000000000", new_cost_minor: 1, note: "Cheaper" } }],
+    ["receive_stock", { p: { supplier_id: "00000000-0000-0000-0000-000000000000", paid: false, items: [] } }],
+    ["approve_stock_take", { p_id: "00000000-0000-0000-0000-000000000000", p_ok: true }],
   ])("%s is refused", async (fn, args) => {
     const res = await a.cashier.rpc(fn, args);
     expect(res.error?.code).toBe("42501");

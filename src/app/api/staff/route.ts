@@ -1,7 +1,7 @@
 // Staff management for shop owners: add a member, change role or status, reset a password.
 // Done here rather than in SQL because it creates and changes Supabase Auth users.
 
-import { staffEmail } from "@/lib/auth";
+import { loginKey, staffEmail } from "@/lib/auth";
 import { HttpError, handle, json, readJson, requireMember, tempPassword } from "@/lib/server/http";
 
 const PLAN_USERS = 2;
@@ -25,7 +25,7 @@ export async function POST(req: Request) {
       if (b.userId === me.user_id) throw new HttpError(400, "You cannot change your own account here");
       const { data } = await admin.from("memberships").select("*").eq("user_id", b.userId).eq("shop_id", me.shop_id).maybeSingle();
       if (!data) throw new HttpError(404, "Staff member not found");
-      return data as { id: string; user_id: string; status: string };
+      return data as { id: string; user_id: string; status: string; login: string };
     };
 
     if (b.action === "add") {
@@ -80,6 +80,8 @@ export async function POST(req: Request) {
       const { error } = await admin.auth.admin.updateUserById(t.user_id, { password });
       if (error) throw new HttpError(400, error.message);
       await admin.from("memberships").update({ must_change_password: true, updated_by: me.user_id }).eq("id", t.id);
+      // A reset is how a locked-out person gets back in: clear their wrong-password count.
+      await admin.from("login_attempts").delete().in("login_key", [loginKey(me.shops.code, t.login), `user/${t.user_id}`]);
       return json({ tempPassword: password });
     }
 

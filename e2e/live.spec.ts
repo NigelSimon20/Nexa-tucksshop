@@ -33,7 +33,8 @@ test("a sale made offline waits in the outbox and uploads when the connection re
   };
   const before = await salesCount();
   await page.goto("/till");
-  await expect(page.getByText("All saved")).toBeVisible();
+  const badge = page.locator("header [role=status]");
+  await expect(badge).toContainText("All saved");
 
   await context.setOffline(true);
   await page.getByRole("button", { name: /^Cola 500ml/ }).click();
@@ -43,11 +44,12 @@ test("a sale made offline waits in the outbox and uploads when the connection re
   await pay.getByRole("button", { name: "Complete sale" }).click();
   const done = page.getByRole("dialog", { name: "Sale complete" });
   await expect(done.getByText(/not uploaded yet/i).first()).toBeVisible();
+  await page.waitForTimeout(450); // BUG-18: the receipt ignores taps for its first 400 ms
   await done.getByRole("button", { name: "New sale" }).click();
-  await expect(page.getByText("1 sale waiting to upload")).toBeVisible();
+  await expect(badge).toContainText("Offline · 1 sale waiting to upload");
 
   await context.setOffline(false);
-  await expect(page.getByText("All saved")).toBeVisible({ timeout: 15_000 });
+  await expect(badge).toContainText("All saved", { timeout: 15_000 });
 
   // Uploaded exactly once.
   expect(await salesCount()).toBe(before + 1);

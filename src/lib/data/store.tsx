@@ -304,8 +304,8 @@ function useStoreValue() {
       return post<{ shopCode: string }>("/api/auth/sign-up", input);
     },
     async changePassword(current: string, next: string) {
+      // The route refreshes the session cookie itself; the page then does a full load.
       await post("/api/auth/change-password", { current, next });
-      await getSupabase().auth.refreshSession();
     },
     async resetDemo() {
       await post("/api/demo/reset", {});

@@ -140,13 +140,18 @@ export function Modal({
   ignoreClicksMs?: number;
 }) {
   const openedAt = useRef(0);
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
+  // Only when it opens: a re-render (e.g. a live refresh) must not restart the BUG-18 tap guard.
   useEffect(() => {
     if (!open) return;
     openedAt.current = performance.now();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeRef.current();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   const tooSoon = (e: React.SyntheticEvent) => {
     if (ignoreClicksMs && performance.now() - openedAt.current < ignoreClicksMs) {
