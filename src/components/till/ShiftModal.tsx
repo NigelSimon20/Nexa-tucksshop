@@ -5,6 +5,7 @@ import { Button, ErrorText, Field, Input, Modal, attempt, useErrorAbout } from "
 import { useStore } from "@/lib/data/store";
 import { dateTime, money, parseMoney } from "@/lib/format";
 import type { CloseShiftResult, Currency, Shift } from "@/lib/types";
+import { shiftDifferenceMessage, waLink } from "@/lib/domain/owner";
 
 /**
  * Open a shift, or close one with a blind count (BUG-09): the cashier enters what is in the drawer
@@ -12,7 +13,7 @@ import type { CloseShiftResult, Currency, Shift } from "@/lib/types";
  * expected; a difference then needs a reason, and an owner or manager approves it.
  */
 export function ShiftModal({ shift: opened, onClose }: { shift: Shift | null; onClose: () => void }) {
-  const { openShift, closeShift, explainShift } = useStore();
+  const { openShift, closeShift, explainShift, db, me } = useStore();
   // RT-06: keep the shift the dialog was opened for. Saving the count reloads the shifts, and the
   // page's "open shift" then becomes null; following it turned this dialog into "Open shift".
   const [shift] = useState(opened);
@@ -20,6 +21,7 @@ export function ShiftModal({ shift: opened, onClose }: { shift: Shift | null; on
   const [zwg, setZwg] = useState("");
   const [reason, setReason] = useState("");
   const [result, setResult] = useState<CloseShiftResult | null>(null);
+  const [sent, setSent] = useState(false);
   const [error, setError] = useErrorAbout([usd, zwg, reason]);
   const read = (v: string) => (v.trim() ? parseMoney(v) : 0);
 
@@ -37,8 +39,33 @@ export function ShiftModal({ shift: opened, onClose }: { shift: Shift | null; on
   const explain = () => {
     if (!shift) return;
     if (!reason.trim()) return setError("Say why the cash is different");
-    void attempt(() => explainShift(shift.id, reason.trim()), setError).then((ok) => ok && onClose());
+    void attempt(() => explainShift(shift.id, reason.trim()), setError).then((ok) => {
+      if (!ok) return;
+      // Phase 6.2: offer a WhatsApp message to the owner, if the shop asked for it.
+      if (db?.settings.shiftDifferenceWhatsApp) setSent(true);
+      else onClose();
+    });
   };
+
+  if (shift && result && sent && db) {
+    const text = shiftDifferenceMessage({ shopName: db.shop.name, shiftNumber: shift.number, cashier: me?.fullName ?? "", result, reason: reason.trim() });
+    return (
+      <Modal open onClose={onClose} title={`Shift ${shift.number} sent for approval`}>
+        <div className="space-y-4">
+          <p className="text-sm text-muted">Tell the owner now: WhatsApp opens with the message written; press Send.</p>
+          <pre className="whitespace-pre-wrap rounded-lg bg-surface-2 p-3 text-sm">{text}</pre>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={onClose}>
+              Done
+            </Button>
+            <a href={waLink(db.settings.ownerWhatsApp, text)} target="_blank" rel="noopener" className="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white hover:bg-emerald-800">
+              Tell the owner on WhatsApp
+            </a>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
 
   if (shift && result) {
     const lines = (["USD", "ZWG"] as Currency[]).filter((c) => result.difference[c] !== 0);

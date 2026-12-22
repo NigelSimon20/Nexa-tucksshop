@@ -361,6 +361,13 @@ export interface Settings {
   countsNeedOtherApprover?: boolean;
   /** Phase 6.1: practice mode; a banner shows on every screen and receipts say TRAINING. */
   trainingMode?: boolean;
+  /** Phase 6.2: most cash a drawer should hold, in minor units; 0 or unset = no limit. */
+  drawerLimitUsd?: number;
+  drawerLimitZwg?: number;
+  /** Phase 6.2/6.8: the owner's WhatsApp number for messages from the shop. */
+  ownerWhatsApp?: string;
+  /** Phase 6.2: after a shift closes with a difference, offer the cashier a WhatsApp message to the owner. */
+  shiftDifferenceWhatsApp?: boolean;
 }
 
 export interface HeldCart {

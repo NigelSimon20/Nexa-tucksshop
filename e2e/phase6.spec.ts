@@ -38,3 +38,41 @@ test("6.1 training mode: banner on every screen, TRAINING on the receipt, Start 
   await page.getByRole("checkbox", { name: /Training mode/ }).uncheck();
   await expect(page.getByRole("note", { name: "Training mode" })).toHaveCount(0);
 });
+
+test("6.2 drawer limit warns on the till; a shift difference offers a WhatsApp message to the owner", async ({ page }) => {
+  await signIn(page, "chipo");
+  await page.goto("/settings");
+  await page.getByLabel("Drawer limit USD").fill("1.00");
+  await page.getByLabel("Owner's WhatsApp number").fill("0772 000 111");
+  await page.getByRole("checkbox", { name: /WhatsApp me when a shift closes/ }).check();
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+
+  // Open a shift with a US$10 float: over the US$1 limit.
+  await page.goto("/cash");
+  await page.getByRole("button", { name: "Open shift" }).click();
+  await page.getByRole("dialog").getByLabel("Float USD").fill("10");
+  await page.getByRole("dialog").getByRole("button", { name: "Open shift" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.goto("/till");
+  await expect(page.getByRole("alert").filter({ hasText: "Drawer over limit: US$10.00 (limit US$1.00)" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Make a cash drop" })).toHaveAttribute("href", "/cash");
+
+  // Close it US$2 short.
+  await page.goto("/cash");
+  await page.getByRole("button", { name: "Close my shift" }).click();
+  await page.getByRole("dialog").getByLabel("Counted USD").fill("8");
+  await page.getByRole("dialog").getByRole("button", { name: "Save my count" }).click();
+  await page.getByRole("dialog").getByLabel("Why is it different?").fill("Gave too much change");
+  await page.getByRole("dialog").getByRole("button", { name: "Send for approval" }).click();
+  const wa = page.getByRole("link", { name: "Tell the owner on WhatsApp" });
+  await expect(wa).toHaveAttribute("href", /^https:\/\/wa\.me\/263772000111\?text=.*Short%20US%242\.00.*Gave%20too%20much%20change/);
+  await page.getByRole("button", { name: "Done" }).click();
+
+  // Put the settings back.
+  await page.goto("/settings");
+  await page.getByLabel("Drawer limit USD").fill("");
+  await page.getByRole("checkbox", { name: /WhatsApp me when a shift closes/ }).uncheck();
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+});

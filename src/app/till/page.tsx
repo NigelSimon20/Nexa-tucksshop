@@ -14,7 +14,8 @@ import { ShiftModal } from "@/components/till/ShiftModal";
 import { Receipt } from "@/components/Receipt";
 import { can, useStore, type CartLine } from "@/lib/data/store";
 import { scanLookup } from "@/lib/domain/actions";
-import { completedSales, productStats } from "@/lib/data/selectors";
+import { cashOnHand, completedSales, expectedDrawer, productStats } from "@/lib/data/selectors";
+import { overDrawerLimit } from "@/lib/domain/owner";
 import { addDays, cn, dateTime, harareDate, money, parseMoney } from "@/lib/format";
 import type { Sale } from "@/lib/types";
 
@@ -115,6 +116,8 @@ function Till() {
   const total = subtotal - (discountBad ? 0 : discountMinor);
   const customer = customerId ? db.customers.find((c) => c.id === customerId) : null;
   const shift = db.shifts.find((s) => s.status === "open" && s.cashierId === me.id);
+  // Phase 6.2: this till's drawer (the open shift's, or the shop's cash when shifts are off).
+  const over = overDrawerLimit(shift ? expectedDrawer(db, shift) : cashOnHand(db), db.settings);
 
   // BUG-17: after Enter the box is cleared and selected, found or not, so the next scan never joins
   // onto the last one; a miss shows "Barcode … not found" for 3 seconds. A name search that matches
@@ -302,6 +305,16 @@ function Till() {
           <ThemeToggle className="hidden sm:grid" />
         </div>
       </header>
+      {over.length > 0 && (
+        <div role="alert" className="flex flex-wrap items-center justify-center gap-x-2 bg-amber-100 px-4 py-1.5 text-sm text-amber-950">
+          <span>
+            {over.map((o) => `Drawer over limit: ${money(o.inDrawer, o.currency)} (limit ${money(o.limit, o.currency)})`).join(" · ")}.
+          </span>
+          <Link href="/cash" className="font-semibold underline">
+            Make a cash drop
+          </Link>
+        </div>
+      )}
       {store.outbox.failed.map((f) => (
         <div key={f.clientTxId} className="flex flex-wrap items-center gap-3 bg-red-50 px-4 py-2 text-sm text-red-800" role="alert">
           <span>

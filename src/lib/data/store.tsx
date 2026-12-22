@@ -491,7 +491,10 @@ function useStoreValue() {
       await rpc("save_shop", { p: s }, ["shop"]);
     },
     async saveSettings(s: Settings) {
-      await rpc("save_settings", { p: s }, ["shop"]);
+      // Training mode has its own switch, saved at once; a settings form opened earlier must not undo it.
+      const { trainingMode: _skip, ...rest } = s;
+      void _skip;
+      await rpc("save_settings", { p: rest }, ["shop"]);
     },
     async setTrainingMode(on: boolean) {
       await rpc("save_settings", { p: { trainingMode: on } }, ["shop"]);

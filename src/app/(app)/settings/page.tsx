@@ -5,7 +5,7 @@ import { Badge, Button, Card, Checkbox, ErrorText, Field, Input, PageHeader, Sel
 import { useShop } from "@/lib/data/store";
 import { AppearancePicker } from "@/components/ThemeToggle";
 import { TrainingCard } from "@/components/TrainingCard";
-import { dateTime } from "@/lib/format";
+import { dateTime, parseMoney } from "@/lib/format";
 
 export default function SettingsPage() {
   const { db, me, setRate, saveShop, saveSettings, resetDemo, supabase } = useShop();
@@ -134,6 +134,29 @@ export default function SettingsPage() {
         </div>
       </Card>
 
+      <Card title="Cash drawer and the owner's phone">
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Drawer limit USD" hint="Leave empty for no limit">
+              <MinorInput value={s.drawerLimitUsd} onChange={(v) => setS({ ...s, drawerLimitUsd: v })} />
+            </Field>
+            <Field label="Drawer limit ZiG" hint="Leave empty for no limit">
+              <MinorInput value={s.drawerLimitZwg} onChange={(v) => setS({ ...s, drawerLimitZwg: v })} />
+            </Field>
+          </div>
+          <p className="text-sm text-muted">Over the limit, the till asks for a cash drop and you get one notification.</p>
+          <Field label="Owner's WhatsApp number" hint="For messages from the shop, e.g. 0772 123 456">
+            <Input value={s.ownerWhatsApp ?? ""} onChange={(e) => setS({ ...s, ownerWhatsApp: e.target.value })} inputMode="tel" placeholder={db.shop.phone} />
+          </Field>
+          <Checkbox
+            label="WhatsApp me when a shift closes with a difference"
+            hint="The cashier gets a ready-written WhatsApp message to send you after explaining the difference."
+            checked={Boolean(s.shiftDifferenceWhatsApp)}
+            onChange={(v) => setS({ ...s, shiftDifferenceWhatsApp: v })}
+          />
+        </div>
+      </Card>
+
       <ErrorText error={saveError} />
       <div className="flex items-center gap-3">
         <Button
@@ -183,5 +206,24 @@ export default function SettingsPage() {
         </Card>
       )}
     </div>
+  );
+}
+
+/** A money amount kept in minor units; empty = 0 (off). */
+function MinorInput({ value, onChange }: { value?: number; onChange: (v: number) => void }) {
+  const [text, setText] = useState(value ? (value / 100).toFixed(2) : "");
+  const bad = text.trim() !== "" && Number.isNaN(parseMoney(text));
+  return (
+    <Input
+      inputMode="decimal"
+      value={text}
+      aria-invalid={bad}
+      placeholder="No limit"
+      onChange={(e) => {
+        setText(e.target.value);
+        const v = e.target.value.trim() ? parseMoney(e.target.value) : 0;
+        if (!Number.isNaN(v)) onChange(v);
+      }}
+    />
   );
 }

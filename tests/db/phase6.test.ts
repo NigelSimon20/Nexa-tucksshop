@@ -45,3 +45,26 @@ describe("6.1 Training mode and Start fresh", () => {
     expect(audit).toEqual([{ action: "shop.start_fresh", user_id: s.ownerId }]);
   });
 });
+
+describe("6.2 Cash drawer protection", () => {
+  it("drawer limits and the owner's WhatsApp number are owner settings, checked", async () => {
+    const s = await makeShop();
+    await call(s.owner, "save_settings", { p: { drawerLimitUsd: 20000, drawerLimitZwg: -5, ownerWhatsApp: " +263 772-123 456 ", shiftDifferenceWhatsApp: true } });
+    const { data } = await s.admin.from("shops").select("settings").eq("id", s.shopId).single();
+    expect(data!.settings).toMatchObject({ drawerLimitUsd: 20000, drawerLimitZwg: 0, ownerWhatsApp: "+263 772-123 456", shiftDifferenceWhatsApp: true });
+  });
+
+  it("the owner is told once when a shift's drawer goes over the limit", async () => {
+    const s = await makeShop({ requireShift: true });
+    await call(s.owner, "save_settings", { p: { drawerLimitUsd: 1500 } });
+    const bread = await addProduct(s, "QA Bread", 400, 300, 20);
+    await call(s.cashier, "open_shift", { p_float_usd: 1000, p_float_zwg: 0 });
+    const sale = () => call(s.cashier, "complete_sale", { p: saleInput([[bread, 1]], [{ method_id: s.method["cash-usd"]!, amount_minor: 400 }]) });
+    await sale(); // 14.00: under
+    const notes = async () => (await s.admin.from("notifications").select("title, body, href").eq("shop_id", s.shopId).eq("title", "Drawer over limit")).data!;
+    expect(await notes()).toEqual([]);
+    await sale(); // 18.00: over
+    await sale(); // 22.00: still over, no second message
+    expect(await notes()).toEqual([{ title: "Drawer over limit", body: expect.stringContaining("US$18.00 in the drawer (limit US$15.00)"), href: "/cash" }]);
+  });
+});
