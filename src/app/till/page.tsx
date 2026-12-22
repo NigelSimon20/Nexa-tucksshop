@@ -5,8 +5,8 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { setTheme, useTheme } from "@/lib/theme";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { FullScreenSpinner, TrainingBanner } from "@/components/Shell";
+import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { FullScreenSpinner, OfflineBanner, TrainingBanner } from "@/components/Shell";
 import { Icons } from "@/components/icons";
 import { Button, ErrorText, Input, Modal } from "@/components/ui";
 import { PaymentModal } from "@/components/till/PaymentModal";
@@ -20,6 +20,11 @@ import { addDays, cn, dateTime, harareDate, money, parseMoney } from "@/lib/form
 import type { Product, Sale } from "@/lib/types";
 import { bulkText, lineTotal, parseQty, qtyText, unitPrice } from "@/lib/domain/units";
 import { expiryText, sellFirst } from "@/lib/domain/expiry";
+import { escpos, receiptLines, receiptMessage } from "@/lib/domain/receiptText";
+import { waLink } from "@/lib/domain/owner";
+import { bluetoothAvailable, printBluetooth } from "@/lib/bluetoothPrinter";
+
+const noSubscribe = () => () => {};
 
 export default function TillPage() {
   return (
@@ -55,6 +60,9 @@ function Till() {
   const [showShift, setShowShift] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [weighing, setWeighing] = useState<string | null>(null);
+  const [printMsg, setPrintMsg] = useState<string | null>(null);
+  // Known only in the browser: false on the server, then the real answer after hydration.
+  const canBluetooth = useSyncExternalStore(noSubscribe, bluetoothAvailable, () => false);
   const [error, setError] = useState<string | null>(null);
   const [online, setOnline] = useState(true);
   const search = useRef<HTMLInputElement>(null);
@@ -121,6 +129,8 @@ function Till() {
   const total = subtotal - (discountBad ? 0 : discountMinor);
   const customer = customerId ? db.customers.find((c) => c.id === customerId) : null;
   const shift = db.shifts.find((s) => s.status === "open" && s.cashierId === me.id);
+  // Phase 6.6: printed receipts, WhatsApp receipts (no paper), or the cashier chooses.
+  const delivery = db.settings.receiptDelivery ?? "print";
   // Phase 6.2: this till's drawer (the open shift's, or the shop's cash when shifts are off).
   const over = overDrawerLimit(shift ? expectedDrawer(db, shift) : cashOnHand(db), db.settings);
 
@@ -253,6 +263,7 @@ function Till() {
   return (
     <div className="flex h-dvh flex-col bg-surface-3">
       <TrainingBanner />
+      <OfflineBanner />
       <header className="flex items-center justify-between gap-3 bg-navy-950 px-4 py-2.5 text-white">
         <div className="flex min-w-0 items-center gap-4">
           <Link href={me.role === "cashier" ? "/sales" : "/dashboard"} aria-label="Back" className="flex items-center gap-1.5 text-slate-200 hover:text-white">
@@ -456,10 +467,35 @@ function Till() {
           <div className="rounded-xl border border-line bg-surface-2 py-3">
             <Receipt db={db} sale={done} />
           </div>
+          <ErrorText error={printMsg} />
           <div className="mt-4 grid grid-cols-2 gap-2">
-            <Button variant="secondary" size="lg" onClick={() => window.print()}>
-              Print receipt
-            </Button>
+            {delivery !== "whatsapp" && (
+              <Button variant="secondary" size="lg" onClick={() => window.print()}>
+                Print receipt
+              </Button>
+            )}
+            {delivery !== "whatsapp" && canBluetooth && (
+              <Button
+                variant="secondary"
+                size="lg"
+                onClick={() => {
+                  setPrintMsg(null);
+                  void printBluetooth(escpos(receiptLines(db, done))).catch((e: unknown) => setPrintMsg(e instanceof Error && e.name !== "NotFoundError" ? `Bluetooth printer: ${e.message}` : null));
+                }}
+              >
+                Bluetooth printer
+              </Button>
+            )}
+            {delivery !== "print" && (
+              <a
+                className="grid place-items-center rounded-lg bg-emerald-700 px-4 py-3 text-lg font-semibold text-white hover:bg-emerald-800"
+                href={waLink(customer?.phone, receiptMessage(db, done))}
+                target="_blank"
+                rel="noopener"
+              >
+                WhatsApp receipt
+              </a>
+            )}
             <Button
               size="lg"
               onClick={() => {

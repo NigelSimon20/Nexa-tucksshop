@@ -107,6 +107,13 @@ export default function SettingsPage() {
                 <option value="80">80 mm</option>
               </Select>
             </Field>
+            <Field label="Receipts" hint="WhatsApp receipts save paper. A Bluetooth printer button shows where the phone supports it (Chrome on Android).">
+              <Select value={s.receiptDelivery ?? "print"} onChange={(e) => setS({ ...s, receiptDelivery: e.target.value as "print" | "whatsapp" | "both" })}>
+                <option value="print">Print</option>
+                <option value="whatsapp">WhatsApp only (no paper)</option>
+                <option value="both">Print or WhatsApp, the cashier chooses</option>
+              </Select>
+            </Field>
             <Field label="Biggest discount a cashier may give" hint="Larger discounts need an owner or manager">
               <Select value={s.maxDiscountPct} onChange={(e) => setS({ ...s, maxDiscountPct: Number(e.target.value) })}>
                 <option value={0}>No discounts</option>

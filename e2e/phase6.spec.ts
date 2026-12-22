@@ -173,3 +173,39 @@ test("6.5 customers who owe get a WhatsApp reminder; the overdue list opens from
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 });
+
+test("6.6 sidebar pages load only when about to be used; an offline banner; WhatsApp-only receipts", async ({ page, context }) => {
+  await signIn(page, "chipo");
+  const background: string[] = [];
+  page.on("request", (r) => {
+    const h = r.headers();
+    if (h["next-router-prefetch"] || (h["rsc"] && r.resourceType() === "fetch" && h["next-router-state-tree"] === undefined)) background.push(new URL(r.url()).pathname);
+  });
+  await page.goto("/dashboard");
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(1500);
+  // Only the till (the main job, kept ready on purpose) loads in the background.
+  expect(background.filter((p) => p !== "/dashboard" && p !== "/till")).toEqual([]);
+  await page.locator("aside nav").getByRole("link", { name: "Products" }).hover();
+  await expect.poll(() => background.includes("/products")).toBe(true);
+
+  await context.setOffline(true);
+  await expect(page.getByRole("status", { name: "Offline" })).toContainText("No internet. Keep selling");
+  await context.setOffline(false);
+  await expect(page.getByRole("status", { name: "Offline" })).toHaveCount(0);
+
+  await page.goto("/settings");
+  await page.getByLabel(/^Receipts/).selectOption("whatsapp");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  const done = await sell(page, /^Cola 500ml/);
+  await expect(done.getByRole("link", { name: "WhatsApp receipt" })).toHaveAttribute("href", /^https:\/\/wa\.me\/\?text=%60%60%60%0A.*TOTAL/);
+  await expect(done.getByRole("button", { name: "Print receipt" })).toHaveCount(0);
+  await page.waitForTimeout(450);
+  await done.getByRole("button", { name: "New sale" }).click();
+
+  await page.goto("/settings");
+  await page.getByLabel(/^Receipts/).selectOption("print");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+});

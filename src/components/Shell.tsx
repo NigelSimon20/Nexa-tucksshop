@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Icons } from "./icons";
 import { can, useStore } from "@/lib/data/store";
@@ -114,18 +114,18 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   const bell = (
-    <Link href="/notifications" className="relative rounded-lg p-1.5 text-slate-200 hover:bg-white/10" aria-label={`Notifications, ${unread} unread`}>
+    <NavLink href="/notifications" className="relative rounded-lg p-1.5 text-slate-200 hover:bg-white/10" aria-label={`Notifications, ${unread} unread`}>
       <Icons.bell />
       {unread > 0 && (
         <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1 text-[11px] font-bold text-white">{unread > 99 ? "99+" : unread}</span>
       )}
-    </Link>
+    </NavLink>
   );
 
   const link = (n: NavItem) => {
     const I = Icons[n.icon];
     return (
-      <Link
+      <NavLink
         key={n.href}
         href={n.href}
         aria-current={active(n.href) ? "page" : undefined}
@@ -133,7 +133,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         <I />
         {n.label}
-      </Link>
+      </NavLink>
     );
   };
 
@@ -162,9 +162,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         <ThemeToggle className="text-slate-200" />
       </div>
       <div className="mt-2 flex gap-4 text-xs text-slate-300">
-        <Link className="hover:text-white" href="/change-password">
+        <NavLink className="hover:text-white" href="/change-password">
           Change password
-        </Link>
+        </NavLink>
         <button className="hover:text-white" onClick={() => void signOut()}>
           Sign out
         </button>
@@ -197,6 +197,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
         <div className="flex items-center gap-2">
           {bell}
+          {/* The till stays prefetched on purpose: it is the main job and must open at once. */}
           {!cashier && (
             <Link href="/till" className="rounded-lg bg-brand-600 px-4 py-2 font-semibold text-white">
               Till
@@ -221,14 +222,15 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className={cn(!cashier && "lg:pl-60")}>
         <TrainingBanner />
+        <OfflineBanner />
         <StatusStrip />
         {db.shop.subscriptionStatus === "trial" && (
           <div className="bg-brand-50 px-4 py-2 text-sm text-fg lg:px-8">
             Free trial: {left} days left on the Tuckshop plan (US$5/month).{" "}
             {can(me.role, "owner") && (
-              <Link href="/subscription" className="font-semibold underline">
+              <NavLink href="/subscription" className="font-semibold underline">
                 Pay now
-              </Link>
+              </NavLink>
             )}
           </div>
         )}
@@ -241,10 +243,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           const I = Icons[n.icon];
           const on = path === base(n.href);
           return (
-            <Link key={n.href} href={n.href} aria-current={on ? "page" : undefined} className={cn("flex flex-col items-center gap-0.5 py-2 text-center text-[11px] leading-tight", on ? "text-link" : "text-subtle")}>
+            <NavLink key={n.href} href={n.href} aria-current={on ? "page" : undefined} className={cn("flex flex-col items-center gap-0.5 py-2 text-center text-[11px] leading-tight", on ? "text-link" : "text-subtle")}>
               <I />
               {n.label}
-            </Link>
+            </NavLink>
           );
         })}
       </nav>
@@ -283,9 +285,9 @@ export function StatusStrip() {
         <span className="font-semibold text-amber-700">No ZiG rate set</span>
       )}
       {sep}
-      <Link href="/cash" className={cn("hover:underline", !shift && "text-subtle")}>
+      <NavLink href="/cash" className={cn("hover:underline", !shift && "text-subtle")}>
         {shift ? `Shift open since ${dateTime(shift.openedAt)}` : "No shift open"}
-      </Link>
+      </NavLink>
       {sep}
       <span className={cn(sync.tone === "error" ? "font-semibold text-red-700" : sync.tone === "waiting" ? "font-semibold text-amber-700" : "text-emerald-700")}>{sync.label}</span>
     </div>
@@ -308,12 +310,40 @@ export function TrainingBanner() {
     <div role="note" aria-label="Training mode" className="bg-amber-400 px-4 py-1.5 text-center text-sm font-semibold text-black lg:px-8">
       Training mode: sales here are practice.{" "}
       {can(me.role, "owner") ? (
-        <Link href="/settings#training" className="underline">
+        <NavLink href="/settings#training" className="underline">
           Start fresh when you are ready
-        </Link>
+        </NavLink>
       ) : (
         "The owner clears them before the shop goes live."
       )}
     </div>
   );
+}
+
+/** Phase 6.6: when the connection drops, say so plainly; selling carries on. */
+export function OfflineBanner() {
+  const store = useStore();
+  const online = useOnline();
+  if (online || !store.supabase) return null;
+  const n = store.outbox.pending;
+  return (
+    <div role="status" aria-label="Offline" className="bg-slate-800 px-4 py-1.5 text-center text-sm text-white lg:px-8">
+      No internet. Keep selling: sales are saved on this device and upload by themselves when the connection is back
+      {n > 0 ? ` (${n} waiting)` : ""}.
+    </div>
+  );
+}
+
+/**
+ * Phase 6.6: sidebar and bottom-bar links load a page in the background only when the user is
+ * about to use it (pointer over it, keyboard focus, or a finger touching it), not all twenty at
+ * every page load; never with the phone's data saver on.
+ */
+function NavLink(props: ComponentProps<typeof Link>) {
+  const router = useRouter();
+  const warm = () => {
+    const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+    if (!saveData && navigator.onLine) router.prefetch(String(props.href));
+  };
+  return <Link {...props} prefetch={false} onMouseEnter={warm} onFocus={warm} onTouchStart={warm} />;
 }
