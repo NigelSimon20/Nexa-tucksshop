@@ -42,7 +42,7 @@ export default function ReturnsPage() {
                 <Td>{r.lines.map((l) => `${l.qty} × ${product(l.productId)}`).join(", ")}</Td>
                 <Td className="whitespace-nowrap tabular">
                   {money(r.refundMinor, r.refundCurrency)}
-                  <span className="block text-xs text-slate-500">{r.refundMethod}</span>
+                  <span className="block text-xs text-subtle">{r.refundMethod}</span>
                 </Td>
                 <Td>{r.reason}</Td>
                 <Td>{userName(db, r.userId)}</Td>

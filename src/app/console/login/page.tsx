@@ -77,8 +77,8 @@ export default function ConsoleLoginPage() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-navy-950 px-4 py-10">
       <h1 className="mb-8 text-3xl font-bold text-white">Infinity Nexa console</h1>
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-        {!step && <p className="text-slate-500">Loading…</p>}
+      <div className="w-full max-w-md rounded-2xl bg-surface p-6 shadow-xl">
+        {!step && <p className="text-subtle">Loading…</p>}
         {step?.kind === "password" && (
           <form onSubmit={submitPassword} className="space-y-4">
             <h2 className="text-xl font-semibold">Sign in</h2>
@@ -99,7 +99,7 @@ export default function ConsoleLoginPage() {
             <h2 className="text-xl font-semibold">{step.kind === "enrol" ? "Set up two-factor codes" : "Enter your code"}</h2>
             <ErrorText error={error} />
             {step.kind === "enrol" && (
-              <div className="space-y-2 text-sm text-slate-600">
+              <div className="space-y-2 text-sm text-muted">
                 <p>Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, Authy), then enter the 6-digit code it shows.</p>
                 <img src={step.qr} alt="QR code for the authenticator app" className="mx-auto h-48 w-48" />
                 <p>

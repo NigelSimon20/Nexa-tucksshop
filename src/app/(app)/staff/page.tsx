@@ -29,7 +29,7 @@ export default function StaffPage() {
             <tr key={u.id}>
               <Td className="font-medium">
                 {u.fullName}
-                {u.id === me?.id && <span className="text-slate-500"> (you)</span>}
+                {u.id === me?.id && <span className="text-subtle"> (you)</span>}
               </Td>
               <Td>{u.login}</Td>
               <Td>
@@ -45,7 +45,7 @@ export default function StaffPage() {
                   </Select>
                 )}
               </Td>
-              <Td className="text-slate-600">{u.lastLoginAt ? dateTime(u.lastLoginAt) : "Never"}</Td>
+              <Td className="text-muted">{u.lastLoginAt ? dateTime(u.lastLoginAt) : "Never"}</Td>
               <Td>
                 <Badge tone={u.status === "active" ? "green" : "slate"}>{u.status}</Badge>
               </Td>
@@ -79,7 +79,7 @@ export default function StaffPage() {
         <ul className="space-y-2 text-sm">
           {ROLE_INFO.map(([r, l, d]) => (
             <li key={r}>
-              <strong>{l}</strong>: <span className="text-slate-600">{d}</span>
+              <strong>{l}</strong>: <span className="text-muted">{d}</span>
             </li>
           ))}
         </ul>
@@ -95,14 +95,14 @@ function IssuedPassword({ name, login, password, shopCode, onClose }: { name: st
   return (
     <Modal open onClose={onClose} title={`Give these details to ${name}`}>
       <div className="space-y-3 text-sm">
-        <div className="rounded-lg bg-slate-100 p-3 font-mono">
+        <div className="rounded-lg bg-surface-3 p-3 font-mono">
           Shop code: {shopCode}
           <br />
           Sign-in name: {login}
           <br />
           Temporary password: {password}
         </div>
-        <p className="text-slate-600">This password is shown only once. They must choose their own password the first time they sign in.</p>
+        <p className="text-muted">This password is shown only once. They must choose their own password the first time they sign in.</p>
         <Button onClick={onClose}>Done</Button>
       </div>
     </Modal>

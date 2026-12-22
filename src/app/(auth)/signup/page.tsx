@@ -28,10 +28,10 @@ export default function SignupPage() {
 
   if (created)
     return (
-      <div className="space-y-4 rounded-2xl bg-white p-6 shadow-xl">
+      <div className="space-y-4 rounded-2xl bg-surface p-6 shadow-xl">
         <h2 className="text-xl font-semibold">Your shop is ready</h2>
-        <p className="text-sm text-slate-600">Write down your shop code. You and your staff need it to sign in.</p>
-        <div className="rounded-lg bg-slate-100 p-3 font-mono text-lg">{created}</div>
+        <p className="text-sm text-muted">Write down your shop code. You and your staff need it to sign in.</p>
+        <div className="rounded-lg bg-surface-3 p-3 font-mono text-lg">{created}</div>
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- full load so the new session starts clean */}
         <a href="/" className="block rounded-lg bg-brand-600 py-3 text-center font-semibold text-white">
           Open my shop
@@ -41,10 +41,10 @@ export default function SignupPage() {
 
   return (
     <>
-      <form onSubmit={submit} className="space-y-4 rounded-2xl bg-white p-6 shadow-xl">
+      <form onSubmit={submit} className="space-y-4 rounded-2xl bg-surface p-6 shadow-xl">
         <div>
           <h2 className="text-xl font-semibold">Start your free trial</h2>
-          <p className="text-sm text-slate-500">30 days free, then US$5 a month. No card needed.</p>
+          <p className="text-sm text-subtle">30 days free, then US$5 a month. No card needed.</p>
         </div>
         <ErrorText error={error} />
         <Field label="Shop name">

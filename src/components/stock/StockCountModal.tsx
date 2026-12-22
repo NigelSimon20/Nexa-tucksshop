@@ -18,12 +18,12 @@ export function StockCountModal({ blind, onClose }: { blind: boolean; onClose: (
 
   return (
     <Modal open onClose={onClose} title="Stock take" wide>
-      <p className="mb-3 text-sm text-slate-600">
+      <p className="mb-3 text-sm text-muted">
         Count each item on the shelf and type what you see. Leave blank to skip. An owner or manager approves the count before stock changes.
       </p>
       <ErrorText error={error} />
       <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Find a product or scan a barcode" aria-label="Find a product" className="mb-2" />
-      <div className="max-h-[55vh] divide-y divide-slate-100 overflow-y-auto">
+      <div className="max-h-[55vh] divide-y divide-line overflow-y-auto">
         {shown.map((p) => {
           const v = counts[p.id] ?? "";
           const diff = blind || v.trim() === "" ? null : (Number(v) || 0) - p.stock;
@@ -31,7 +31,7 @@ export function StockCountModal({ blind, onClose }: { blind: boolean; onClose: (
             <div key={p.id} className="flex items-center justify-between gap-3 py-2">
               <span className="flex-1">
                 {p.name}
-                {!blind && <span className="text-sm text-slate-500"> · system {p.stock}</span>}
+                {!blind && <span className="text-sm text-subtle"> · system {p.stock}</span>}
               </span>
               {diff !== null && diff !== 0 && <span className={`text-sm tabular ${diff < 0 ? "text-red-600" : "text-emerald-700"}`}>{diff > 0 ? `+${diff}` : diff}</span>}
               <Input inputMode="numeric" value={v} onChange={(e) => setCounts({ ...counts, [p.id]: e.target.value.replace(/\D/g, "") })} className="w-24 text-right" aria-label={`${p.name} counted`} />

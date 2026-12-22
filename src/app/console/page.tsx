@@ -1,5 +1,6 @@
 "use client";
 
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { useCallback, useEffect, useState } from "react";
 import { FullScreenSpinner } from "@/components/Shell";
 import { Badge, Button, Card, ErrorText, Field, Input, Modal, Segmented, Select, StatCard, Table, Td, attempt, useErrorAbout } from "@/components/ui";
@@ -64,7 +65,7 @@ export default function ConsolePage() {
     .filter((s) => !status || s.subscriptionStatus === status);
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-canvas">
       <header className="flex items-center justify-between bg-navy-950 px-6 py-4 text-white">
         <div>
           <span className="text-lg font-bold">Infinity Nexa console</span>
@@ -72,6 +73,7 @@ export default function ConsolePage() {
         </div>
         <div className="flex items-center gap-5">
           <span className="text-slate-300">{session?.kind === "platform" ? session.name : ""}</span>
+          <ThemeToggle />
           <button className="underline" onClick={() => void signOut()}>
             Sign out
           </button>
@@ -102,7 +104,7 @@ export default function ConsolePage() {
                   <Td>
                     <Badge tone={p.status === "confirmed" ? "green" : p.status === "pending" ? "amber" : "red"}>{p.status}</Badge>
                     {p.decidedAt && (
-                      <div className="mt-1 text-xs text-slate-500">
+                      <div className="mt-1 text-xs text-subtle">
                         {p.decidedByName ?? "—"}, {dateTime(p.decidedAt)}
                         {p.decisionReason && ` · ${REJECT_REASONS[p.decisionReason]}`}
                         {p.decisionNote && ` · ${p.decisionNote}`}
@@ -134,7 +136,7 @@ export default function ConsolePage() {
                 </tr>
               ))}
             </Table>
-            <p className="mt-3 text-xs text-slate-500">Check each reference against the EcoCash merchant statement before confirming. Confirming extends the shop from its current end date.</p>
+            <p className="mt-3 text-xs text-subtle">Check each reference against the EcoCash merchant statement before confirming. Confirming extends the shop from its current end date.</p>
           </Card>
         )}
 
@@ -159,7 +161,7 @@ export default function ConsolePage() {
                 <tr key={s.id}>
                   <Td>
                     <div className="font-medium">{s.name}</div>
-                    <div className="text-xs text-slate-500">
+                    <div className="text-xs text-subtle">
                       {s.code} · {s.phone}
                     </div>
                   </Td>
@@ -216,22 +218,22 @@ function DecisionModal({ payment: p, action, shop, onClose, onDone }: { payment:
   return (
     <Modal open onClose={onClose} title={title}>
       <div className="space-y-4">
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-lg bg-slate-50 p-3 text-sm">
-          <dt className="text-slate-500">Shop</dt>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-lg bg-surface-2 p-3 text-sm">
+          <dt className="text-subtle">Shop</dt>
           <dd className="font-semibold">
-            {shop?.name ?? p.shopId} {shop && <span className="font-normal text-slate-500">({shop.code})</span>}
+            {shop?.name ?? p.shopId} {shop && <span className="font-normal text-subtle">({shop.code})</span>}
           </dd>
-          <dt className="text-slate-500">Amount</dt>
+          <dt className="text-subtle">Amount</dt>
           <dd className="font-semibold tabular">{money(p.amountMinor, p.currency)}</dd>
-          <dt className="text-slate-500">Reference</dt>
+          <dt className="text-subtle">Reference</dt>
           <dd className="font-mono">{p.reference}</dd>
-          <dt className="text-slate-500">Paid by</dt>
+          <dt className="text-subtle">Paid by</dt>
           <dd>
             {p.method} · {p.months} month{p.months === 1 ? "" : "s"} · sent {dateTime(p.at)}
           </dd>
         </dl>
-        {action === "confirm" && <p className="text-sm text-slate-600">Check the reference and amount against the statement. Confirming adds {p.months} month{p.months === 1 ? "" : "s"} to the shop.</p>}
-        {action === "reverse" && <p className="text-sm text-slate-600">Takes the {p.months} month{p.months === 1 ? "" : "s"} off the shop again. The shop is told why.</p>}
+        {action === "confirm" && <p className="text-sm text-muted">Check the reference and amount against the statement. Confirming adds {p.months} month{p.months === 1 ? "" : "s"} to the shop.</p>}
+        {action === "reverse" && <p className="text-sm text-muted">Takes the {p.months} month{p.months === 1 ? "" : "s"} off the shop again. The shop is told why.</p>}
         <ErrorText error={error} />
         {action === "reject" && (
           <Field label="Why is it rejected?">

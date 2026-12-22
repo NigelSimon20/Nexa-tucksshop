@@ -61,7 +61,7 @@ export function PayModal({
     <Modal open onClose={onClose} title={title}>
       <div className="space-y-4">
         <ErrorText error={error} />
-        <p className="text-sm text-slate-600">Balance: {money(balanceMinor)}</p>
+        <p className="text-sm text-muted">Balance: {money(balanceMinor)}</p>
         <Field label="Paid by">
           <Select
             value={methodId}

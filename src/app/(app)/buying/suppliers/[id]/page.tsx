@@ -46,7 +46,7 @@ export default function SupplierStatementPage({ params }: { params: Promise<{ id
         subtitle={`${supplier.phone} · supplier statement ${range.from} to ${range.to}`}
         actions={
           <>
-            <Link href="/buying" className="inline-flex h-10 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold">
+            <Link href="/buying" className="inline-flex h-10 items-center rounded-lg border border-line-strong bg-surface px-4 text-sm font-semibold">
               Buying
             </Link>
             <Button variant="secondary" onClick={() => window.print()}>
@@ -73,7 +73,7 @@ export default function SupplierStatementPage({ params }: { params: Promise<{ id
           <Table head={["Date", "Details", "Purchases", "Payments and returns", "Balance"]} align={["left", "left", "right", "right", "right"]}>
             <tr>
               <Td>{range.from}</Td>
-              <Td className="text-slate-500">Brought forward</Td>
+              <Td className="text-subtle">Brought forward</Td>
               <Td />
               <Td />
               <Td className="text-right font-semibold tabular">{money(opening)}</Td>

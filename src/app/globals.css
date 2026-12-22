@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* Dark mode (Phase 4). <html data-theme="dark|light"> is set before first paint by the inline
+   script in the root layout. Colours come from the tokens below; components use bg-surface,
+   text-fg, text-muted, border-line … rather than fixed colours. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 @theme {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 
@@ -13,9 +18,147 @@
   --color-brand-900: #1c3f7a;
 }
 
+@theme inline {
+  --color-canvas: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-link: var(--link);
+  --color-focus: var(--focus);
+  --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
+}
+
+/* Light values, kept on <html> so .theme-light can bring them back inside a dark page. */
+:root {
+  --l-bg: #f8fafc;
+  --l-surface: #ffffff;
+  --l-surface-2: #f8fafc;
+  --l-surface-3: #f1f5f9;
+  --l-fg: #0f2444;
+  --l-fg-2: #334155;
+  --l-muted: #475569;
+  --l-subtle: #5b6b80;
+  --l-line: #e2e8f0;
+  --l-line-strong: #cbd5e1;
+  --l-link: #1d4ed8;
+  --l-focus: #1d4ed8;
+  --l-chart-1: #1d4ed8;
+  --l-chart-1-hover: #1e40af;
+
+  /* Status colours that dark mode changes, as Tailwind defines them. */
+  --l-red-50: var(--color-red-50);
+  --l-red-100: var(--color-red-100);
+  --l-red-200: var(--color-red-200);
+  --l-red-400: var(--color-red-400);
+  --l-red-600: var(--color-red-600);
+  --l-red-700: var(--color-red-700);
+  --l-red-800: var(--color-red-800);
+  --l-amber-50: var(--color-amber-50);
+  --l-amber-100: var(--color-amber-100);
+  --l-amber-300: var(--color-amber-300);
+  --l-amber-600: var(--color-amber-600);
+  --l-amber-700: var(--color-amber-700);
+  --l-amber-800: var(--color-amber-800);
+  --l-amber-900: var(--color-amber-900);
+  --l-emerald-50: var(--color-emerald-50);
+  --l-emerald-700: var(--color-emerald-700);
+  --l-emerald-800: var(--color-emerald-800);
+  --l-brand-50: #eef4ff;
+}
+
+:root,
+.theme-light {
+  --bg: var(--l-bg);
+  --surface: var(--l-surface);
+  --surface-2: var(--l-surface-2);
+  --surface-3: var(--l-surface-3);
+  --fg: var(--l-fg);
+  --fg-2: var(--l-fg-2);
+  --muted: var(--l-muted);
+  --subtle: var(--l-subtle);
+  --line: var(--l-line);
+  --line-strong: var(--l-line-strong);
+  --link: var(--l-link);
+  --focus: var(--l-focus);
+  --danger: #dc2626;
+  --danger-hover: #b91c1c;
+  --chart-1: var(--l-chart-1);
+  --chart-1-hover: var(--l-chart-1-hover);
+}
+
+/* Receipts, the receipt preview and printed pages are always black on white. */
+.theme-light {
+  color-scheme: light;
+  --color-red-50: var(--l-red-50);
+  --color-red-100: var(--l-red-100);
+  --color-red-200: var(--l-red-200);
+  --color-red-400: var(--l-red-400);
+  --color-red-600: var(--l-red-600);
+  --color-red-700: var(--l-red-700);
+  --color-red-800: var(--l-red-800);
+  --color-amber-50: var(--l-amber-50);
+  --color-amber-100: var(--l-amber-100);
+  --color-amber-300: var(--l-amber-300);
+  --color-amber-600: var(--l-amber-600);
+  --color-amber-700: var(--l-amber-700);
+  --color-amber-800: var(--l-amber-800);
+  --color-amber-900: var(--l-amber-900);
+  --color-emerald-50: var(--l-emerald-50);
+  --color-emerald-700: var(--l-emerald-700);
+  --color-emerald-800: var(--l-emerald-800);
+  --color-brand-50: var(--l-brand-50);
+}
+
+@media screen {
+  [data-theme="dark"] body {
+    color-scheme: dark;
+    --bg: #0b1220;
+    --surface: #111a2e;
+    --surface-2: #16213a;
+    --surface-3: #1e2a45;
+    --fg: #e6edf7;
+    --fg-2: #cbd5e1;
+    --muted: #b4c0d0;
+    --subtle: #98a6ba;
+    --line: #26324c;
+    --line-strong: #3b4a66;
+    --link: #93b4ff;
+    --focus: #93b4ff;
+    --chart-1: #6f9bff;
+    --chart-1-hover: #93b4ff;
+
+    /* Tints become dark; text shades become light, so badges and error lines stay readable. */
+    --color-red-50: #3b1219;
+    --color-red-100: #4c1a22;
+    --color-red-200: #7f2a35;
+    --color-red-400: #f87171;
+    --color-red-600: #f87171;
+    --color-red-700: #fca5a5;
+    --color-red-800: #fecaca;
+    --color-amber-50: #352708;
+    --color-amber-100: #4a370c;
+    --color-amber-300: #806018;
+    --color-amber-600: #fbbf24;
+    --color-amber-700: #fcd34d;
+    --color-amber-800: #fde68a;
+    --color-amber-900: #fef3c7;
+    --color-emerald-50: #06291f;
+    --color-emerald-700: #34d399;
+    --color-emerald-800: #6ee7b7;
+    --color-brand-50: #14223f;
+  }
+}
+
 body {
-  color: var(--color-navy-900);
-  background: var(--color-slate-50);
+  color: var(--fg);
+  background: var(--bg);
 }
 
 .tabular {
@@ -58,9 +201,9 @@ body {
   }
   .rtable tbody > tr {
     margin-bottom: 0.75rem;
-    border: 1px solid var(--color-slate-200);
+    border: 1px solid var(--line);
     border-radius: 0.75rem;
-    background: white;
+    background: var(--surface);
     padding: 0.25rem 0;
   }
   .rtable td {
@@ -77,7 +220,7 @@ body {
     text-align: left;
     font-size: 0.75rem;
     font-weight: 500;
-    color: var(--color-slate-500);
+    color: var(--subtle);
   }
   .rtable td:not([data-label]) {
     justify-content: flex-end;

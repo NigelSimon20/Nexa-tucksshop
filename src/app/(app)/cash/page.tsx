@@ -111,7 +111,7 @@ export default function CashPage() {
                   <Td className="whitespace-nowrap">{dateTime(m.at)}</Td>
                   <Td>
                     {KIND_LABEL[m.kind]}
-                    {m.note && <span className="text-slate-500"> · {m.note}</span>}
+                    {m.note && <span className="text-subtle"> · {m.note}</span>}
                   </Td>
                   <Td>{m.ref}</Td>
                   <Td className={`text-right tabular ${m.amountMinor < 0 ? "text-red-600" : ""}`}>{m.currency === "USD" ? money(m.amountMinor) : ""}</Td>
@@ -124,7 +124,7 @@ export default function CashPage() {
       )}
       {view && (
         <Modal open onClose={() => setView(null)} title={`Shift ${view.number}`}>
-          <p className="mb-3 text-sm text-slate-600">
+          <p className="mb-3 text-sm text-muted">
             {userName(db, view.cashierId)} · opened {dateTime(view.openedAt)}
             {view.closedAt && ` · closed ${dateTime(view.closedAt)}`}
           </p>
@@ -143,7 +143,7 @@ export default function CashPage() {
             ))}
           </Table>
           {view.status !== "open" && view.counted && view.expected && (view.counted.USD !== view.expected.USD || view.counted.ZWG !== view.expected.ZWG) && (
-            <div className="mt-4 space-y-3 rounded-lg border border-slate-200 p-3 text-sm">
+            <div className="mt-4 space-y-3 rounded-lg border border-line p-3 text-sm">
               <p>
                 <span className="font-semibold">Reason: </span>
                 {view.differenceReason ?? <span className="text-amber-700">not given yet</span>}
@@ -171,7 +171,7 @@ export default function CashPage() {
               )}
             </div>
           )}
-          <p className="mt-3 text-xs text-slate-500">Expected = float + the shift&apos;s cash movements (cash sales less change, debts collected in cash, cash paid out). EcoCash, card and bank payments never count as drawer cash.</p>
+          <p className="mt-3 text-xs text-subtle">Expected = float + the shift&apos;s cash movements (cash sales less change, debts collected in cash, cash paid out). EcoCash, card and bank payments never count as drawer cash.</p>
         </Modal>
       )}
       {drawer && <DrawerModal manager={manager} onClose={() => setDrawer(false)} />}

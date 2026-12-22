@@ -40,7 +40,7 @@ export default function LoginPage() {
 
   return (
     <>
-      <form onSubmit={submit} className="space-y-4 rounded-2xl bg-white p-6 shadow-xl">
+      <form onSubmit={submit} className="space-y-4 rounded-2xl bg-surface p-6 shadow-xl">
         <h2 className="text-xl font-semibold">Sign in</h2>
         {reason && !error && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{reason}</p>}
         <ErrorText error={error} />
@@ -57,8 +57,8 @@ export default function LoginPage() {
           Sign in
         </Button>
         {DEMO && DEMO_ACCOUNTS.length > 0 && (
-          <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
-            <div className="mb-1 font-semibold text-navy-900">Demo shop</div>
+          <div className="rounded-lg bg-surface-2 p-3 text-xs text-muted">
+            <div className="mb-1 font-semibold text-fg">Demo shop</div>
             <div className="flex flex-wrap gap-2">
               {DEMO_ACCOUNTS.map(([name, role]) => (
                 <button

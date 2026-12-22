@@ -48,7 +48,7 @@ export default function DashboardPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Hello, {firstName(me!.fullName)}</h1>
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-subtle">
             {range.from} to {range.to} (Harare time)
           </p>
         </div>
@@ -84,7 +84,7 @@ export default function DashboardPage() {
       </div>
 
       <div className="flex justify-end">
-        <button onClick={whatsapp} className="text-sm font-semibold text-brand-600 hover:underline">
+        <button onClick={whatsapp} className="text-sm font-semibold text-link hover:underline">
           Share summary on WhatsApp
         </button>
       </div>
@@ -106,7 +106,7 @@ export default function DashboardPage() {
                   </tr>
                 ))}
               </Table>
-              <p className="mt-3 text-xs text-slate-500">
+              <p className="mt-3 text-xs text-subtle">
                 Each currency is shown separately and never added together. Cash tendered is shown in full; change handed back is a separate line.
               </p>
             </>
@@ -117,13 +117,13 @@ export default function DashboardPage() {
         <Card
           title="Needs restocking"
           action={
-            <Link href="/stock" className="text-sm text-brand-600 hover:underline">
+            <Link href="/stock" className="text-sm text-link hover:underline">
               All stock
             </Link>
           }
         >
           {restock.length ? (
-            <ul className="divide-y divide-slate-100 text-sm">
+            <ul className="divide-y divide-line text-sm">
               {restock.map((p) => (
                 <li key={p.id} className="flex items-center justify-between py-2">
                   <span>{p.name}</span>
@@ -166,7 +166,7 @@ export default function DashboardPage() {
         <Card
           title="Slow-moving stock"
           action={
-            <Link href="/reports?r=slow" className="text-sm text-brand-600 hover:underline">
+            <Link href="/reports?r=slow" className="text-sm text-link hover:underline">
               Report
             </Link>
           }
@@ -188,7 +188,7 @@ export default function DashboardPage() {
       <Card
         title="Recent sales"
         action={
-          <Link href="/sales" className="text-sm text-brand-600 hover:underline">
+          <Link href="/sales" className="text-sm text-link hover:underline">
             All sales
           </Link>
         }
@@ -196,7 +196,7 @@ export default function DashboardPage() {
         {recent.length ? (
           <Table head={["Receipt", "Time", "Cashier", "Paid by", "Total"]} align={["left", "left", "left", "left", "right"]}>
             {recent.map((x) => (
-              <tr key={x.id} className="hover:bg-slate-50">
+              <tr key={x.id} className="hover:bg-surface-2">
                 <Td>
                   <Link href={`/sales/${x.id}`} className="font-medium hover:underline">
                     {x.number}

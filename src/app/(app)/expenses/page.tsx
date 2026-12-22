@@ -34,7 +34,7 @@ export default function ExpensesPage() {
         ) : (
           <Table head={["Date", "Category", "Description", "Paid by", "Amount", "In USD", ""]}>
             {list.map((e) => (
-              <tr key={e.id} className={e.status === "voided" ? "text-slate-400" : ""}>
+              <tr key={e.id} className={e.status === "voided" ? "text-subtle" : ""}>
                 <Td className="whitespace-nowrap">{e.date}</Td>
                 <Td>{e.category}</Td>
                 <Td>
@@ -42,12 +42,12 @@ export default function ExpensesPage() {
                 </Td>
                 <Td>
                   {e.method}
-                  {e.reference && <span className="text-xs text-slate-500"> · {e.reference}</span>}
+                  {e.reference && <span className="text-xs text-subtle"> · {e.reference}</span>}
                 </Td>
                 <Td className="font-semibold tabular">{money(e.amountMinor, e.currency)}</Td>
                 <Td className="tabular">
                   {money(e.amountUsdMinor)}
-                  {e.currency === "ZWG" && <span className="block text-xs text-slate-500">at {e.rate}</span>}
+                  {e.currency === "ZWG" && <span className="block text-xs text-subtle">at {e.rate}</span>}
                 </Td>
                 <Td className="whitespace-nowrap text-right">
                   <PhotoLink expense={e} />
@@ -160,7 +160,7 @@ function PhotoLink({ expense }: { expense: Expense }) {
   if (expense.attachmentPath) {
     return (
       <button
-        className="font-semibold text-brand-600 hover:underline"
+        className="font-semibold text-link hover:underline"
         onClick={() => {
           // Open the tab now (a popup after an await is blocked), then point it at the signed link.
           const tab = window.open("", "_blank");
@@ -179,7 +179,7 @@ function PhotoLink({ expense }: { expense: Expense }) {
   }
   if (expense.status !== "recorded") return null;
   return (
-    <label className="cursor-pointer font-semibold text-slate-600 hover:underline">
+    <label className="cursor-pointer font-semibold text-muted hover:underline">
       {busy ? "Uploading…" : "Add photo"}
       <input
         type="file"

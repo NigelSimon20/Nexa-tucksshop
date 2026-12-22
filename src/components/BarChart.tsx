@@ -26,8 +26,8 @@ export function BarChart({ data }: { data: { day: string; total: number }[] }) {
           const y = 10 + plotH - (t / top) * plotH;
           return (
             <g key={t}>
-              <line x1={left} x2={W - 10} y1={y} y2={y} stroke="#e2e8f0" />
-              <text x={left - 8} y={y + 4} textAnchor="end" fontSize="13" fill="#64748b">
+              <line x1={left} x2={W - 10} y1={y} y2={y} stroke="var(--line)" />
+              <text x={left - 8} y={y + 4} textAnchor="end" fontSize="13" fill="var(--subtle)">
                 {money(t).replace(".00", "")}
               </text>
             </g>
@@ -39,9 +39,9 @@ export function BarChart({ data }: { data: { day: string; total: number }[] }) {
           return (
             <g key={d.day} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
               <rect x={left + i * bw} y={10} width={bw} height={plotH} fill="transparent" />
-              <rect x={x} y={10 + plotH - h} width={bw * 0.76} height={Math.max(0, h)} rx={3} fill={hover === i ? "#1e40af" : "#1d4ed8"} />
+              <rect x={x} y={10 + plotH - h} width={bw * 0.76} height={Math.max(0, h)} rx={3} fill={hover === i ? "var(--chart-1-hover)" : "var(--chart-1)"} />
               {i % labelEvery === 0 && (
-                <text x={x + bw * 0.38} y={H - 8} textAnchor="middle" fontSize="13" fill="#64748b">
+                <text x={x + bw * 0.38} y={H - 8} textAnchor="middle" fontSize="13" fill="var(--subtle)">
                   {d.day.slice(5)}
                 </text>
               )}

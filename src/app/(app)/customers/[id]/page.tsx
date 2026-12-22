@@ -31,7 +31,7 @@ export default function CustomerStatementPage({ params }: { params: Promise<{ id
         subtitle={`${c.phone} · statement`}
         actions={
           <>
-            <Link href="/customers" className="inline-flex h-10 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold">
+            <Link href="/customers" className="inline-flex h-10 items-center rounded-lg border border-line-strong bg-surface px-4 text-sm font-semibold">
               All customers
             </Link>
             <Button variant="secondary" onClick={share}>

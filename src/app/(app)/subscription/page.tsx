@@ -43,26 +43,26 @@ export default function SubscriptionPage() {
     <div className="max-w-4xl">
       <PageHeader title="Subscription" />
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Status</div>
+        <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
+          <div className="text-xs font-medium uppercase tracking-wide text-subtle">Status</div>
           <div className="mt-2">
             <Badge tone={status === "active" ? "green" : status === "trial" ? "blue" : "red"}>{status === "trial" ? "Free trial" : status === "active" ? "Active" : status === "past_due" ? "Payment due" : "Expired"}</Badge>
           </div>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{status === "trial" ? "Trial ends" : "Paid until"}</div>
+        <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
+          <div className="text-xs font-medium uppercase tracking-wide text-subtle">{status === "trial" ? "Trial ends" : "Paid until"}</div>
           <div className="mt-1 text-2xl font-bold tabular">{db.shop.trialEndsAt}</div>
-          <div className="text-sm text-slate-500">{left} days left</div>
+          <div className="text-sm text-subtle">{left} days left</div>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Tuckshop plan</div>
+        <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
+          <div className="text-xs font-medium uppercase tracking-wide text-subtle">Tuckshop plan</div>
           <div className="mt-1 text-2xl font-bold">US$5.00/month</div>
-          <div className="text-sm text-slate-500">or US$50.00/year · 2 users · 300 products</div>
+          <div className="text-sm text-subtle">or US$50.00/year · 2 users · 300 products</div>
         </div>
       </div>
 
       <Card title="Pay for your subscription" className="mb-5">
-        <ol className="mb-5 list-decimal space-y-1 pl-5 text-sm text-slate-700">
+        <ol className="mb-5 list-decimal space-y-1 pl-5 text-sm text-fg-2">
           <li>
             {process.env.NEXT_PUBLIC_ECOCASH_MERCHANT
               ? `Send the amount to EcoCash merchant ${process.env.NEXT_PUBLIC_ECOCASH_MERCHANT} (Infinity Nexa).`
@@ -130,7 +130,7 @@ export default function SubscriptionPage() {
                   </div>
                 )}
                 {p.status === "reversed" && <div className="mt-1 text-xs text-red-700">{p.reverseReason}</div>}
-                {p.status === "confirmed" && p.paidUntil && <div className="mt-1 text-xs text-slate-500">Paid until {p.paidUntil}</div>}
+                {p.status === "confirmed" && p.paidUntil && <div className="mt-1 text-xs text-subtle">Paid until {p.paidUntil}</div>}
               </Td>
             </tr>
           ))}

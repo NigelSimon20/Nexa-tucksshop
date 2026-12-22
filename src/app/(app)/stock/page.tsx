@@ -69,7 +69,7 @@ export default function StockPage() {
                 <tr key={p.id}>
                   <Td>
                     <div className="font-medium">{p.name}</div>
-                    <div className="text-xs text-slate-500">{p.sku}</div>
+                    <div className="text-xs text-subtle">{p.sku}</div>
                   </Td>
                   <Td>
                     <span className="mr-2 tabular">
@@ -77,7 +77,7 @@ export default function StockPage() {
                     </span>
                     <StockBadge stock={p.stock} reorderAt={p.reorderAt} />
                   </Td>
-                  <Td className="tabular text-slate-600">{p.reorderAt}</Td>
+                  <Td className="tabular text-muted">{p.reorderAt}</Td>
                   <Td className="tabular">{money(p.avgCostMinor)}</Td>
                   <Td className="tabular">{money(Math.max(0, p.stock) * p.avgCostMinor)}</Td>
                 </tr>
@@ -133,7 +133,7 @@ export default function StockPage() {
                   <Td className={`tabular ${a.qty < 0 ? "text-red-600" : "text-emerald-700"}`}>{a.qty > 0 ? `+${a.qty}` : a.qty}</Td>
                   <Td>
                     {REASONS.find((r) => r[0] === a.reason)?.[1]}
-                    {a.note && <span className="text-slate-500"> · {a.note}</span>}
+                    {a.note && <span className="text-subtle"> · {a.note}</span>}
                   </Td>
                   <Td>{userName(db, a.userId)}</Td>
                 </tr>
@@ -173,7 +173,7 @@ export default function StockPage() {
                 </tr>
               ))}
           </Table>
-          <p className="mt-3 text-xs text-slate-500">Latest 200 movements. The ledger is append-only: corrections are new lines, never edits.</p>
+          <p className="mt-3 text-xs text-subtle">Latest 200 movements. The ledger is append-only: corrections are new lines, never edits.</p>
         </Card>
       )}
 
@@ -226,7 +226,7 @@ function AdjustModal({ onClose }: { onClose: () => void }) {
           <Input value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
         {p && (
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted">
             {p.name}: {p.stock} → <strong>{p.stock + sign * (Number(qty) || 0)}</strong>. Cost impact {money(sign * (Number(qty) || 0) * p.avgCostMinor)}.
           </p>
         )}
@@ -252,7 +252,7 @@ function ReviewTakeModal({ take, onClose }: { take: StockTake; onClose: () => vo
 
   return (
     <Modal open onClose={onClose} title={`Stock take ${take.number}`} wide>
-      <p className="mb-3 text-sm text-slate-600">
+      <p className="mb-3 text-sm text-muted">
         Counted by {userName(db, take.userId)} on {dateTime(take.at)}. &ldquo;System&rdquo; is what the system held when the count was made.
       </p>
       <Table head={["Product", "System", "Counted", "Difference", "Value at cost"]} align={["left", "right", "right", "right", "right"]}>
@@ -286,7 +286,7 @@ function ReviewTakeModal({ take, onClose }: { take: StockTake; onClose: () => vo
           </div>
         </div>
       ) : (
-        <p className="mt-4 text-sm text-slate-600">
+        <p className="mt-4 text-sm text-muted">
           {take.status === "approved" ? "Approved" : "Rejected"} by {userName(db, take.decidedBy ?? "")}
           {take.decidedAt && ` on ${dateTime(take.decidedAt)}`}
           {take.decisionNote && ` · ${take.decisionNote}`}

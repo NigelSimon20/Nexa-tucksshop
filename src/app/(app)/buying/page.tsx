@@ -60,7 +60,7 @@ function Buying({ initialTab, receive }: { initialTab: Tab; receive: boolean }) 
                   <tr key={r.id}>
                     <Td>
                       <div className="font-medium">{r.number}</div>
-                      <div className="text-xs text-slate-500">Inv {r.invoiceRef || "—"}</div>
+                      <div className="text-xs text-subtle">Inv {r.invoiceRef || "—"}</div>
                     </Td>
                     <Td>{dateTime(r.at)}</Td>
                     <Td>{supplierName(r.supplierId)}</Td>
@@ -184,7 +184,7 @@ function ReceiveModal({ preselect, onClose }: { preselect: string[]; onClose: ()
           </Field>
         </div>
         <div className="space-y-2">
-          <div className="grid grid-cols-[1fr_80px_100px_28px] gap-2 text-xs font-medium uppercase text-slate-500">
+          <div className="grid grid-cols-[1fr_80px_100px_28px] gap-2 text-xs font-medium uppercase text-subtle">
             <span>Product</span>
             <span>Qty</span>
             <span>Unit cost</span>
@@ -202,7 +202,7 @@ function ReceiveModal({ preselect, onClose }: { preselect: string[]; onClose: ()
               </Select>
               <Input aria-label={`Line ${i + 1} quantity`} inputMode="numeric" value={l.qty} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} />
               <Input aria-label={`Line ${i + 1} unit cost (USD)`} inputMode="decimal" value={l.cost} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, cost: e.target.value } : x)))} />
-              <button onClick={() => setLines(lines.filter((_, j) => j !== i))} className="text-slate-400 hover:text-red-600" aria-label="Remove line">
+              <button onClick={() => setLines(lines.filter((_, j) => j !== i))} className="text-subtle hover:text-red-600" aria-label="Remove line">
                 ✕
               </button>
             </div>
@@ -239,7 +239,7 @@ function ReceiveModal({ preselect, onClose }: { preselect: string[]; onClose: ()
             <Button onClick={save}>Receive stock</Button>
           </div>
         </div>
-        <p className="text-xs text-slate-500">Average cost is recalculated for each product (weighted by quantity on hand).</p>
+        <p className="text-xs text-subtle">Average cost is recalculated for each product (weighted by quantity on hand).</p>
       </div>
     </Modal>
   );

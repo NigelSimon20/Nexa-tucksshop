@@ -6,6 +6,7 @@ export default defineConfig({
   testDir: "e2e",
   // Loads a fresh demo shop ("e2e") and console admin into the local Supabase before the run.
   globalSetup: "./e2e/global-setup.ts",
+  globalTeardown: "./e2e/global-teardown.ts",
   fullyParallel: false,
   workers: 1,
   retries: 0,

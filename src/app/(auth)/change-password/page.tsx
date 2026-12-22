@@ -27,7 +27,7 @@ export default function ChangePasswordPage() {
 
   if (done)
     return (
-      <div className="space-y-4 rounded-2xl bg-white p-6 shadow-xl">
+      <div className="space-y-4 rounded-2xl bg-surface p-6 shadow-xl">
         <h2 className="text-xl font-semibold">Password changed</h2>
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- full load picks up the refreshed session */}
         <a href="/" className="block rounded-lg bg-brand-600 py-3 text-center font-semibold text-white">
@@ -37,7 +37,7 @@ export default function ChangePasswordPage() {
     );
 
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-2xl bg-white p-6 shadow-xl">
+    <form onSubmit={submit} className="space-y-4 rounded-2xl bg-surface p-6 shadow-xl">
       <h2 className="text-xl font-semibold">Change password</h2>
       <ErrorText error={error} />
       <Field label="Current password" hint="If the shop owner gave you a temporary password, enter that.">

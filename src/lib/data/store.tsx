@@ -15,6 +15,7 @@ import type { CloseShiftResult, Currency, Customer, DB, Expense, PaymentEntry, P
 import * as domain from "../domain/actions";
 import { UserError, type CartLine, type CompleteSaleInput } from "../domain/actions";
 import { getSupabase, isSupabaseConfigured } from "../supabase/client";
+import { pullTheme } from "../theme";
 import { ALL_TOPICS, EMPTY_DB, loadTopics, type Topic } from "./remote";
 import { addToOutbox, isNetworkError, listOutbox, removeFromOutbox, updateOutbox, type OutboxItem } from "./outbox";
 
@@ -105,6 +106,7 @@ function boot(): Promise<void> {
         const shopId = String(m.shop_id);
         const parts = await loadTopics(sb, shopId);
         setState({ db: { ...EMPTY_DB, ...parts } as DB, session: { kind: "shop", userId: session.user.id, shopId }, ready: true });
+        void pullTheme(); // the theme saved with this account (Phase 4)
         listen(shopId);
         await refreshOutbox();
         void flushOutbox();
@@ -112,6 +114,7 @@ function boot(): Promise<void> {
       }
       const { data: admin } = await sb.from("platform_admins").select("full_name").eq("user_id", session.user.id).maybeSingle();
       setState({ db: null, session: admin ? { kind: "platform", userId: session.user.id, name: String(admin.full_name) } : null, ready: true });
+      void pullTheme();
     } catch (e) {
       console.error("Loading the shop failed", e);
       setState({ ready: true });

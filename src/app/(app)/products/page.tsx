@@ -101,7 +101,7 @@ export default function ProductsPage() {
           {plan.creates.length > 0 && (
             <div className="mt-3">
               <h3 className="text-sm font-semibold">New products</h3>
-              <ul className="mt-1 max-h-40 overflow-auto text-sm text-slate-600">
+              <ul className="mt-1 max-h-40 overflow-auto text-sm text-muted">
                 {plan.creates.map((c) => (
                   <li key={c.row}>
                     {c.name}: {money(c.priceMinor)}
@@ -114,7 +114,7 @@ export default function ProductsPage() {
           {plan.updates.length > 0 && (
             <div className="mt-3">
               <h3 className="text-sm font-semibold">Updates</h3>
-              <ul className="mt-1 max-h-40 overflow-auto text-sm text-slate-600">
+              <ul className="mt-1 max-h-40 overflow-auto text-sm text-muted">
                 {plan.updates.map((u) => (
                   <li key={u.row}>
                     {u.product.name}: {u.changes.join(", ")}
@@ -124,7 +124,7 @@ export default function ProductsPage() {
             </div>
           )}
           {plan.notes.map((n) => (
-            <p key={n} className="mt-3 text-sm text-slate-600">
+            <p key={n} className="mt-3 text-sm text-muted">
               {n}
             </p>
           ))}
@@ -167,7 +167,7 @@ export default function ProductsPage() {
         ) : (
           <Table head={["Product", "Category", "Price", "Avg cost", "Margin", "In stock", ""]}>
             {list.map((p) => (
-              <tr key={p.id} className="hover:bg-slate-50">
+              <tr key={p.id} className="hover:bg-surface-2">
                 <Td>
                   <div className="flex items-center gap-1.5 font-medium">
                     <button onClick={() => void toggleFavourite(p.id).catch((e: Error) => alert(e.message))} aria-label={p.favourite ? "Remove from favourites" : "Add to favourites"} className={p.favourite ? "text-amber-500" : "text-slate-300 hover:text-amber-400"}>
@@ -175,11 +175,11 @@ export default function ProductsPage() {
                     </button>
                     {p.name}
                   </div>
-                  <div className="text-xs text-slate-500">
+                  <div className="text-xs text-subtle">
                     {p.sku} · {p.barcode}
                   </div>
                 </Td>
-                <Td className="text-slate-600">{p.category}</Td>
+                <Td className="text-muted">{p.category}</Td>
                 <Td className="font-semibold tabular">{money(p.priceMinor)}</Td>
                 <Td className="tabular">{money(p.avgCostMinor)}</Td>
                 <Td className="tabular">{p.priceMinor ? (((p.priceMinor - p.avgCostMinor) / p.priceMinor) * 100).toFixed(1) : "0.0"}%</Td>
@@ -289,7 +289,7 @@ function ProductForm({ product, categories, onClose, onSave }: { product: Produc
             <Field label="Average cost (USD)" hint="Changes through goods received or a cost correction">
               <div className="flex h-10 items-center gap-3">
                 <span className="font-semibold tabular">{money(product.avgCostMinor)}</span>
-                <button type="button" className="text-sm font-semibold text-brand-700 hover:underline" onClick={() => setCorrecting(true)}>
+                <button type="button" className="text-sm font-semibold text-link hover:underline" onClick={() => setCorrecting(true)}>
                   Correct cost
                 </button>
               </div>
@@ -338,16 +338,16 @@ function PriceHistory({ productId }: { productId: string }) {
   const rows = db.priceHistory.filter((h) => h.productId === productId).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);
   if (!rows.length) return null;
   return (
-    <details className="rounded-lg border border-slate-200 p-3 text-sm">
+    <details className="rounded-lg border border-line p-3 text-sm">
       <summary className="cursor-pointer font-semibold">Price and cost history</summary>
       <table className="mt-2 w-full">
         <tbody>
           {rows.map((h) => (
-            <tr key={h.id} className="border-t border-slate-100">
+            <tr key={h.id} className="border-t border-line">
               <td className="py-1">{dateTime(h.at)}</td>
               <td className="py-1 tabular">Price {money(h.priceMinor)}</td>
               <td className="py-1 tabular">Cost {money(h.avgCostMinor)}</td>
-              <td className="py-1 text-slate-500">{userName(db, h.userId)}</td>
+              <td className="py-1 text-subtle">{userName(db, h.userId)}</td>
             </tr>
           ))}
         </tbody>
@@ -369,7 +369,7 @@ function CostCorrection({ product, onClose }: { product: Product; onClose: () =>
     <Modal open onClose={onClose} title={`Correct the cost of ${product.name}`}>
       <div className="space-y-4">
         <ErrorText error={error} />
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-muted">
           Use this only when the cost is wrong (for example, a goods received entry with the wrong price). The {Math.max(0, product.stock)} {product.unit} in stock are revalued
           and the difference shows on the profit and loss as a stock revaluation.
         </p>

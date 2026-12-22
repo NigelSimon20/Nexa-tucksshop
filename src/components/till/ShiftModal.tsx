@@ -45,7 +45,7 @@ export function ShiftModal({ shift: opened, onClose }: { shift: Shift | null; on
     return (
       <Modal open onClose={onClose} title={`Shift ${shift.number} counted`}>
         <div className="space-y-4">
-          <p className="text-sm text-slate-600">Your count is saved. It is different from what the drawer should hold:</p>
+          <p className="text-sm text-muted">Your count is saved. It is different from what the drawer should hold:</p>
           <ul className="space-y-1 text-sm">
             {lines.map((c) => (
               <li key={c}>
@@ -71,7 +71,7 @@ export function ShiftModal({ shift: opened, onClose }: { shift: Shift | null; on
   return (
     <Modal open onClose={onClose} title={shift ? `Close shift ${shift.number}` : "Open shift"}>
       <div className="space-y-4">
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-muted">
           {shift
             ? `Opened ${dateTime(shift.openedAt)}. Count the cash in the drawer, per currency. You will see what was expected once your count is saved, and it can't be changed after that.`
             : "Count the float (starting cash) in the drawer, per currency."}

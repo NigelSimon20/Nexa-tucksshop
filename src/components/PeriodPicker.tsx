@@ -21,7 +21,7 @@ export function PeriodPicker({
       {period === "custom" && (
         <div className="flex items-center gap-2">
           <Input type="date" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} className="w-40" aria-label="From" />
-          <span className="text-slate-500">to</span>
+          <span className="text-subtle">to</span>
           <Input type="date" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} className="w-40" aria-label="To" />
         </div>
       )}

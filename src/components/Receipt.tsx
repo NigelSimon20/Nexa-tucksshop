@@ -13,9 +13,9 @@ function Row({ l, r, bold }: { l: string; r: string; bold?: boolean }) {
 
 export function Receipt({ db, sale }: { db: DB; sale: Sale }) {
   const customer = sale.customerId ? db.customers.find((c) => c.id === sale.customerId) : null;
-  const hr = <div className="my-1.5 border-t border-dashed border-slate-500" />;
+  const hr = <div className="my-1.5 border-t border-dashed border-line-strong" />;
   return (
-    <div id="receipt" className={`mx-auto bg-white px-3 py-3 font-mono text-[12px] leading-snug text-black ${db.settings.receiptWidth === "80" ? "w-[300px]" : "w-[240px]"}`}>
+    <div id="receipt" className={`theme-light mx-auto bg-surface px-3 py-3 font-mono text-[12px] leading-snug text-black ${db.settings.receiptWidth === "80" ? "w-[300px]" : "w-[240px]"}`}>
       <div className="text-center">
         <div className="text-[14px] font-bold">{db.shop.name}</div>
         {db.shop.address && <div>{db.shop.address}</div>}

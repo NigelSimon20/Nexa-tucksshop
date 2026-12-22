@@ -234,7 +234,7 @@ function ReportsInner({ initial }: { initial: string }) {
       </div>
       <Card className="print-area">
         <h2 className="text-xl font-bold">{report.title}</h2>
-        <p className="mb-4 text-sm text-slate-500">
+        <p className="mb-4 text-sm text-subtle">
           {report.dated ? `${range.from} to ${range.to}` : `As at ${harareDate()}`}
           {cashier && ` · ${userName(db, cashier)}`} · amounts in USD unless shown
         </p>
@@ -254,7 +254,7 @@ function ReportsInner({ initial }: { initial: string }) {
           </Table>
         )}
         {report.notes?.map((n) => (
-          <p key={n} className="mt-3 text-sm text-slate-500">
+          <p key={n} className="mt-3 text-sm text-subtle">
             {n}
           </p>
         ))}

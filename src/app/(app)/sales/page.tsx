@@ -54,7 +54,7 @@ function Sales({ initialPeriod }: { initialPeriod: Period }) {
         ) : (
           <Table head={["Receipt", "Time", "Cashier", "Items", "Paid by", "Total", ""]} align={["left", "left", "left", "left", "left", "right", "right"]}>
             {sales.map((s) => (
-              <tr key={s.id} className={s.status === "voided" ? "text-slate-400" : "hover:bg-slate-50"}>
+              <tr key={s.id} className={s.status === "voided" ? "text-subtle" : "hover:bg-surface-2"}>
                 <Td className="font-medium">
                   {s.number} {s.status === "voided" && <Badge tone="red">Voided</Badge>}
                 </Td>
@@ -64,7 +64,7 @@ function Sales({ initialPeriod }: { initialPeriod: Period }) {
                 <Td>{[...s.payments.map((p) => p.methodName), ...(s.creditMinor ? ["On credit"] : [])].join(" + ")}</Td>
                 <Td className={`text-right font-semibold tabular ${s.status === "voided" ? "line-through" : ""}`}>{money(s.totalMinor)}</Td>
                 <Td className="text-right">
-                  <Link href={`/sales/${s.id}`} className="font-medium text-brand-600 hover:underline">
+                  <Link href={`/sales/${s.id}`} className="font-medium text-link hover:underline">
                     View
                   </Link>
                 </Td>

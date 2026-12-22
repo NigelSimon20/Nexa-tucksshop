@@ -97,7 +97,7 @@ export function PaymentModal({
             <div className="mt-1 text-slate-300">= {money(Math.round(totalMinor * rate), "ZWG")}</div>
           </div>
           <div>
-            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Add a payment</div>
+            <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-subtle">Add a payment</div>
             <div className="grid grid-cols-2 gap-2">
               {db.paymentMethods.map((m) => (
                 <Button key={m.id} variant="secondary" size="xl" onClick={() => addMethod(m)}>
@@ -111,10 +111,10 @@ export function PaymentModal({
             [cashZwg, ZWG_NOTES, "ZWG"] as const,
           ].map(([m, notes, cur]) => (
             <div key={m.id}>
-              <div className="mb-1.5 text-sm text-slate-500">{m.name} — quick notes</div>
+              <div className="mb-1.5 text-sm text-subtle">{m.name} — quick notes</div>
               <div className="flex flex-wrap gap-2">
                 {notes.map((n) => (
-                  <button key={n} onClick={() => addMethod(m, n)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold tabular hover:border-brand-600">
+                  <button key={n} onClick={() => addMethod(m, n)} className="rounded-lg border border-line-strong bg-surface px-3 py-2 font-semibold tabular hover:border-brand-600">
                     {money(n, cur)}
                   </button>
                 ))}
@@ -124,13 +124,13 @@ export function PaymentModal({
         </div>
 
         <div className="flex flex-col">
-          <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Payments</div>
+          <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-subtle">Payments</div>
           <div className="space-y-2">
-            {!lines.length && <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">Choose how the customer is paying. You can split across several methods and currencies.</p>}
+            {!lines.length && <p className="rounded-xl border border-dashed border-line-strong p-4 text-sm text-subtle">Choose how the customer is paying. You can split across several methods and currencies.</p>}
             {lines.map((l, i) => {
               const lineError = check.lineErrors[i];
               return (
-                <div key={l.key} className={cn("space-y-2 rounded-xl border p-3", lineError ? "border-red-400 bg-red-50" : "border-slate-200")}>
+                <div key={l.key} className={cn("space-y-2 rounded-xl border p-3", lineError ? "border-red-400 bg-red-50" : "border-line")}>
                   <div className="flex items-center gap-2">
                     <span className="flex-1 whitespace-nowrap font-medium">{l.method.name}</span>
                     <Input
@@ -141,7 +141,7 @@ export function PaymentModal({
                       aria-label={`${l.method.name} amount`}
                       aria-invalid={!!lineError}
                     />
-                    <button onClick={() => setLines(lines.filter((x) => x.key !== l.key))} className="p-1 text-slate-500 hover:text-red-600" aria-label={`Remove ${l.method.name} payment`}>
+                    <button onClick={() => setLines(lines.filter((x) => x.key !== l.key))} className="p-1 text-subtle hover:text-red-600" aria-label={`Remove ${l.method.name} payment`}>
                       ✕
                     </button>
                   </div>
@@ -160,9 +160,9 @@ export function PaymentModal({
             })}
           </div>
 
-          <div className="mt-4 space-y-2 border-t border-slate-200 pt-4">
+          <div className="mt-4 space-y-2 border-t border-line pt-4">
             <div className="flex justify-between">
-              <span className="text-slate-600">Received</span>
+              <span className="text-muted">Received</span>
               <span className="tabular">{money(received)}</span>
             </div>
             {!check.ok ? (

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Badge, Button, Card, Checkbox, ErrorText, Field, Input, PageHeader, Select, Table, Td, attempt } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
+import { AppearancePicker } from "@/components/ThemeToggle";
 import { dateTime } from "@/lib/format";
 
 export default function SettingsPage() {
@@ -23,13 +24,13 @@ export default function SettingsPage() {
 
       <Card id="rate" title="Exchange rate (USD → ZiG)">
         {current && (
-          <p className="text-sm text-slate-700">
+          <p className="text-sm text-fg-2">
             Today&apos;s rate: <strong>1 USD = {current.rate} ZiG</strong>, set {dateTime(current.at)} by {current.setBy}.
           </p>
         )}
         <div className="mt-3 space-y-2">
           <ErrorText error={rateError} />
-          <span className="block text-sm text-slate-700">New rate: 1 USD =</span>
+          <span className="block text-sm text-fg-2">New rate: 1 USD =</span>
           <div className="flex gap-2">
             <Input aria-label="New rate, ZiG per 1 USD" value={rate} onChange={(e) => setRateInput(e.target.value)} placeholder="e.g. 26.75" inputMode="decimal" className="w-44" />
             <Button onClick={() => void attempt(() => setRate(Number(rate)), setRateError).then((ok) => ok && setRateInput(""))}>Set rate</Button>
@@ -46,7 +47,7 @@ export default function SettingsPage() {
             ))}
           </Table>
         </div>
-        <p className="mt-2 text-xs text-slate-500">Past rates are kept permanently; every sale stores the rate it used.</p>
+        <p className="mt-2 text-xs text-subtle">Past rates are kept permanently; every sale stores the rate it used.</p>
       </Card>
 
       <Card title="Shop details">
@@ -74,8 +75,13 @@ export default function SettingsPage() {
           <Field label="TIN (optional)" className="max-w-xs">
             <Input value={s.tin} onChange={(e) => setS({ ...s, tin: e.target.value })} />
           </Field>
-          <p className="text-xs text-slate-500">Shelf prices always include any tax — the customer pays the price shown. Nexa Tuckshop is not yet certified for ZIMRA fiscalisation (FDMS).</p>
+          <p className="text-xs text-subtle">Shelf prices always include any tax — the customer pays the price shown. Nexa Tuckshop is not yet certified for ZIMRA fiscalisation (FDMS).</p>
         </div>
+      </Card>
+
+      <Card id="appearance" title="Appearance">
+        <p className="mb-3 text-sm text-muted">Saved with your account, so it follows you to other devices. Printed receipts are always black on white.</p>
+        <AppearancePicker />
       </Card>
 
       <Card id="methods" title="Payment methods">
@@ -88,7 +94,7 @@ export default function SettingsPage() {
             </tr>
           ))}
         </Table>
-        <p className="mt-2 text-xs text-slate-500">These are the methods the till offers. Adding or switching off a method is not available yet.</p>
+        <p className="mt-2 text-xs text-subtle">These are the methods the till offers. Adding or switching off a method is not available yet.</p>
       </Card>
 
       <Card title="Till and receipts">
@@ -147,7 +153,7 @@ export default function SettingsPage() {
       </div>
 
       <Card title="Connections (WhatsApp, EcoCash, ZIMRA)">
-        <ul className="divide-y divide-slate-100 text-sm">
+        <ul className="divide-y divide-line text-sm">
           {[
             ["WhatsApp", "Manual", "The app opens WhatsApp with the message already written (a wa.me link); you press Send. No API key needed."],
             ["EcoCash", "Manual", "The cashier enters the EcoCash transaction reference. The same reference cannot be used for two sales."],
@@ -156,10 +162,10 @@ export default function SettingsPage() {
             ["Database", supabase ? "Supabase connected" : "Not connected", supabase ? "Every till, phone and laptop of the shop shares the same data." : "Supabase environment variables are missing (see README)."],
           ].map(([name, badge, text]) => (
             <li key={name} className="py-3">
-              <div className="flex items-center gap-2 font-semibold text-navy-900">
+              <div className="flex items-center gap-2 font-semibold text-fg">
                 {name} <Badge tone={badge === "Manual" || badge === "Supabase connected" ? "blue" : "slate"}>{badge}</Badge>
               </div>
-              <p className="mt-1 text-slate-600">{text}</p>
+              <p className="mt-1 text-muted">{text}</p>
             </li>
           ))}
         </ul>
@@ -167,7 +173,7 @@ export default function SettingsPage() {
 
       {demoMode && db.shop.code === process.env.NEXT_PUBLIC_DEMO_SHOP && (
         <Card title="Demo data">
-          <p className="mb-3 text-sm text-slate-600">Put the demo shop back to how it started. Every change anyone made to the demo shop is lost.</p>
+          <p className="mb-3 text-sm text-muted">Put the demo shop back to how it started. Every change anyone made to the demo shop is lost.</p>
           <Button variant="danger" onClick={() => confirm("Reset all demo data?") && void attempt(resetDemo, setSaveError)}>
             Reset demo data
           </Button>

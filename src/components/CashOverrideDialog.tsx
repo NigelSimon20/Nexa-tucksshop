@@ -35,7 +35,7 @@ export function CashOverrideDialog() {
   return (
     <Modal open={!!ask} onClose={() => finish(null)} title="Not enough cash in the drawer">
       <p className="text-sm">{ask?.message}.</p>
-      <p className="mt-2 text-sm text-slate-600">
+      <p className="mt-2 text-sm text-muted">
         As an owner or manager you can still pay it out. Say why the drawer is short; this goes in the audit log.
       </p>
       <form

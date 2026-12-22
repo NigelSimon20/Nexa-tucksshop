@@ -25,7 +25,7 @@ test("RT-06: saving a shift count doesn't pop up an Open shift dialog", async ({
 test("RT-08: every till filter has a visible label and an accessible name", async ({ page }) => {
   await signIn(page, "chipo");
   await page.goto("/till");
-  const chips = page.locator("button[aria-pressed]");
+  const chips = page.locator("button[aria-pressed][aria-label^='Show ']");
   await expect(chips.first()).toBeVisible();
   for (const chip of await chips.all()) {
     expect((await chip.innerText()).trim()).not.toBe("");

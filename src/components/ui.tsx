@@ -19,12 +19,12 @@ export function Button({
       {...rest}
       disabled={rest.disabled || loading}
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50",
         variant === "primary" && "bg-brand-600 text-white shadow-sm hover:bg-brand-700",
-        variant === "secondary" && "border border-slate-300 bg-white text-navy-900 shadow-sm hover:bg-slate-50",
-        variant === "ghost" && "text-navy-900 hover:bg-slate-100",
-        variant === "danger" && "bg-red-600 text-white hover:bg-red-700",
-        variant === "link" && "px-0 text-brand-600 hover:underline",
+        variant === "secondary" && "border border-line-strong bg-surface text-fg shadow-sm hover:bg-surface-2",
+        variant === "ghost" && "text-fg hover:bg-surface-3",
+        variant === "danger" && "bg-danger text-white hover:bg-danger-hover",
+        variant === "link" && "px-0 text-link hover:underline",
         variant !== "link" && size === "sm" && "h-8 px-3 text-sm",
         variant !== "link" && size === "md" && "h-10 px-4 text-sm",
         variant !== "link" && size === "lg" && "h-12 px-5 text-base",
@@ -40,10 +40,10 @@ export function Button({
 
 export function Card({ title, action, children, className, bodyClassName, id }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string; id?: string }) {
   return (
-    <section id={id} className={cn("scroll-mt-24 rounded-xl border border-slate-200 bg-white shadow-sm", className)}>
+    <section id={id} className={cn("scroll-mt-24 rounded-xl border border-line bg-surface shadow-sm", className)}>
       {(title || action) && (
-        <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
-          <h2 className="text-sm font-semibold text-navy-900">{title}</h2>
+        <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
+          <h2 className="text-sm font-semibold text-fg">{title}</h2>
           {action}
         </header>
       )}
@@ -58,11 +58,11 @@ export function Badge({ tone = "slate", children }: { tone?: Tone; children: Rea
     <span
       className={cn(
         "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
-        tone === "slate" && "bg-slate-100 text-slate-700",
+        tone === "slate" && "bg-surface-3 text-fg-2",
         tone === "green" && "bg-emerald-50 text-emerald-700",
         tone === "red" && "bg-red-50 text-red-700",
         tone === "amber" && "bg-amber-50 text-amber-700",
-        tone === "blue" && "bg-brand-50 text-brand-700",
+        tone === "blue" && "bg-brand-50 text-link",
       )}
     >
       {children}
@@ -75,7 +75,7 @@ export function Input({ className, ...rest }: ComponentProps<"input">) {
     <input
       {...rest}
       className={cn(
-        "h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-navy-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20",
+        "h-10 rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg placeholder:text-subtle focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus/30",
         !/(^|\s)w-/.test(className ?? "") && "w-full",
         className,
       )}
@@ -88,7 +88,7 @@ export function Select({ className, children, ...rest }: SelectHTMLAttributes<HT
     <select
       {...rest}
       className={cn(
-        "h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm text-navy-900 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20",
+        "h-10 rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus/30",
         !/(^|\s)w-/.test(className ?? "") && "w-full",
         className,
       )}
@@ -101,9 +101,9 @@ export function Select({ className, children, ...rest }: SelectHTMLAttributes<HT
 export function Field({ label, hint, children, className }: { label: string; hint?: string; children: ReactNode; className?: string }) {
   return (
     <label className={cn("block", className)}>
-      <span className="mb-1.5 block text-sm font-medium text-slate-700">{label}</span>
+      <span className="mb-1.5 block text-sm font-medium text-fg-2">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-slate-500">{hint}</span>}
+      {hint && <span className="mt-1 block text-xs text-subtle">{hint}</span>}
     </label>
   );
 }
@@ -113,8 +113,8 @@ export function Checkbox({ label, hint, checked, onChange }: { label: ReactNode;
     <label className="flex gap-3 text-sm">
       <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-brand-600" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span>
-        <span className="font-semibold text-navy-900">{label}</span>
-        {hint && <span className="block text-slate-600">{hint}</span>}
+        <span className="font-semibold text-fg">{label}</span>
+        {hint && <span className="block text-muted">{hint}</span>}
       </span>
     </label>
   );
@@ -164,12 +164,12 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={cn("max-h-[95vh] w-full overflow-y-auto rounded-t-2xl bg-white shadow-xl sm:rounded-2xl", wide === "xl" ? "sm:max-w-4xl" : wide ? "sm:max-w-2xl" : "sm:max-w-md")}
+        className={cn("max-h-[95vh] w-full overflow-y-auto rounded-t-2xl bg-surface shadow-xl sm:rounded-2xl", wide === "xl" ? "sm:max-w-4xl" : wide ? "sm:max-w-2xl" : "sm:max-w-md")}
       >
-        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-5 py-4">
-          <h2 className="text-base font-semibold text-navy-900">{title}</h2>
+        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface px-5 py-4">
+          <h2 className="text-base font-semibold text-fg">{title}</h2>
           {dismissable && (
-            <button onClick={onClose} aria-label="Close" className="rounded p-1 text-slate-500 hover:bg-slate-100">
+            <button onClick={onClose} aria-label="Close" className="rounded p-1 text-subtle hover:bg-surface-3">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
                 <path d="M6 6l12 12M18 6L6 18" />
               </svg>
@@ -214,7 +214,7 @@ export function Table({ head, children, align }: { head: ReactNode[]; children: 
     <div className="-mx-4 px-4 sm:overflow-x-auto">
       <table className="rtable w-full text-sm sm:min-w-[540px]">
         <thead>
-          <tr className="border-b border-slate-200 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
+          <tr className="border-b border-line text-left text-xs font-medium uppercase tracking-wide text-subtle">
             {head.map((h, i) => (
               <th key={i} className={cn("px-3 py-2.5 font-medium", align?.[i] === "right" && "text-right")}>
                 {h}
@@ -222,7 +222,7 @@ export function Table({ head, children, align }: { head: ReactNode[]; children: 
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100 text-navy-900">{Children.map(children, label)}</tbody>
+        <tbody className="divide-y divide-line text-fg">{Children.map(children, label)}</tbody>
       </table>
     </div>
   );
@@ -238,8 +238,8 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
   return (
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-navy-900">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
+        <h1 className="text-2xl font-bold tracking-tight text-fg">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-subtle">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
@@ -248,14 +248,14 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
 
 export function Segmented<T extends string>({ options, value, onChange, className }: { options: readonly (readonly [T, string])[]; value: T; onChange: (v: T) => void; className?: string }) {
   return (
-    <div role="tablist" className={cn("inline-flex flex-wrap gap-1 rounded-xl bg-slate-200/70 p-1", className)}>
+    <div role="tablist" className={cn("inline-flex flex-wrap gap-1 rounded-xl bg-surface-3 p-1", className)}>
       {options.map(([k, label]) => (
         <button
           key={k}
           role="tab"
           aria-selected={value === k}
           onClick={() => onChange(k)}
-          className={cn("rounded-lg px-3 py-1.5 text-sm transition", value === k ? "bg-white font-medium text-navy-900 shadow-sm" : "text-slate-600 hover:text-navy-900")}
+          className={cn("rounded-lg px-3 py-1.5 text-sm transition", value === k ? "bg-surface font-medium text-fg shadow-sm" : "text-muted hover:text-fg")}
         >
           {label}
         </button>
@@ -266,17 +266,17 @@ export function Segmented<T extends string>({ options, value, onChange, classNam
 
 export function StatCard({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: "green" | "red" | "amber" }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</div>
+    <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
+      <div className="text-xs font-medium uppercase tracking-wide text-subtle">{label}</div>
       <div
         className={cn(
           "mt-1 text-2xl font-bold tabular-nums",
-          tone === "green" ? "text-emerald-700" : tone === "red" ? "text-red-600" : tone === "amber" ? "text-amber-600" : "text-navy-900",
+          tone === "green" ? "text-emerald-700" : tone === "red" ? "text-red-600" : tone === "amber" ? "text-amber-600" : "text-fg",
         )}
       >
         {value}
       </div>
-      {sub && <div className="mt-1 text-xs text-slate-500">{sub}</div>}
+      {sub && <div className="mt-1 text-xs text-subtle">{sub}</div>}
     </div>
   );
 }
@@ -284,8 +284,8 @@ export function StatCard({ label, value, sub, tone }: { label: string; value: Re
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="py-10 text-center">
-      <p className="font-medium text-navy-900">{title}</p>
-      {children && <div className="mt-1 text-sm text-slate-500">{children}</div>}
+      <p className="font-medium text-fg">{title}</p>
+      {children && <div className="mt-1 text-sm text-subtle">{children}</div>}
     </div>
   );
 }

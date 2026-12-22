@@ -1,6 +1,8 @@
 "use client";
 
 import { syncStatus } from "@/lib/domain/sync";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { setTheme, useTheme } from "@/lib/theme";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -40,6 +42,7 @@ function Till() {
   const [pickCustomer, setPickCustomer] = useState(false);
   const [showHeldState, setShowHeld] = useState(false);
   const [menu, setMenu] = useState(false);
+  const { theme } = useTheme();
   const [heldUrlClosed, setHeldUrlClosed] = useState(false);
   const showHeld = showHeldState || (heldFromUrl && !heldUrlClosed);
   const closeHeld = () => {
@@ -142,10 +145,10 @@ function Till() {
   };
 
   const cartPanel = (
-    <div className="flex h-full flex-col bg-white">
-      <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+    <div className="flex h-full flex-col bg-surface">
+      <div className="flex items-center justify-between border-b border-line px-4 py-3">
         <h2 className="text-lg font-semibold">
-          Current sale <span className="text-slate-500">· {itemCount} items</span>
+          Current sale <span className="text-subtle">· {itemCount} items</span>
         </h2>
         <div className="flex items-center gap-3">
           {cart.length > 0 && (
@@ -153,13 +156,13 @@ function Till() {
               Clear
             </button>
           )}
-          <button onClick={() => setCartOpen(false)} className="text-slate-500 lg:hidden" aria-label="Close cart">
+          <button onClick={() => setCartOpen(false)} className="text-subtle lg:hidden" aria-label="Close cart">
             <Icons.x />
           </button>
         </div>
       </div>
-      <div className="flex-1 divide-y divide-slate-100 overflow-y-auto">
-        {!lines.length && <p className="p-6 text-center text-slate-500">Tap a product or scan a barcode to start a sale.</p>}
+      <div className="flex-1 divide-y divide-line overflow-y-auto">
+        {!lines.length && <p className="p-6 text-center text-subtle">Tap a product or scan a barcode to start a sale.</p>}
         {lines.map((l) => (
           <div key={l.productId} className="px-4 py-3">
             <div className="flex justify-between font-medium">
@@ -168,53 +171,53 @@ function Till() {
             </div>
             <div className="mt-2 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <button className="h-10 w-10 rounded-lg border border-slate-300 text-lg font-bold" onClick={() => setQty(l.productId, l.qty - 1)} aria-label={`One less ${l.product.name}`}>
+                <button className="h-10 w-10 rounded-lg border border-line-strong text-lg font-bold" onClick={() => setQty(l.productId, l.qty - 1)} aria-label={`One less ${l.product.name}`}>
                   −
                 </button>
                 <input
-                  className="h-10 w-14 rounded-lg border border-slate-300 text-center tabular"
+                  className="h-10 w-14 rounded-lg border border-line-strong text-center tabular"
                   inputMode="numeric"
                   value={l.qty}
                   onChange={(e) => setQty(l.productId, Number(e.target.value.replace(/\D/g, "")) || 0)}
                   aria-label={`${l.product.name} quantity`}
                 />
-                <button className="h-10 w-10 rounded-lg border border-slate-300 text-lg font-bold" onClick={() => setQty(l.productId, l.qty + 1)} aria-label={`One more ${l.product.name}`}>
+                <button className="h-10 w-10 rounded-lg border border-line-strong text-lg font-bold" onClick={() => setQty(l.productId, l.qty + 1)} aria-label={`One more ${l.product.name}`}>
                   +
                 </button>
               </div>
-              <span className="text-sm text-slate-500">{money(l.product.priceMinor)} each</span>
+              <span className="text-sm text-subtle">{money(l.product.priceMinor)} each</span>
             </div>
           </div>
         ))}
       </div>
-      <div className="space-y-3 border-t border-slate-200 p-4">
+      <div className="space-y-3 border-t border-line p-4">
         <div className="flex items-center justify-between">
-          <span className="text-slate-600">Customer</span>
+          <span className="text-muted">Customer</span>
           {customer ? (
             <span className="flex items-center gap-2">
               <span className="font-medium">{customer.name}</span>
-              <button className="text-sm text-slate-500 underline" onClick={() => { setCustomerId(null); setError(null); }}>
+              <button className="text-sm text-subtle underline" onClick={() => { setCustomerId(null); setError(null); }}>
                 remove
               </button>
             </span>
           ) : (
-            <button className="font-medium text-brand-600" onClick={() => setPickCustomer(true)}>
+            <button className="font-medium text-link" onClick={() => setPickCustomer(true)}>
               Choose (for credit)
             </button>
           )}
         </div>
         <div className="flex items-center justify-between">
-          <span className="text-slate-600">Discount</span>
+          <span className="text-muted">Discount</span>
           <Input aria-label="Discount (USD)" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="0.00" inputMode="decimal" className={cn("w-28 text-right", discount && discountBad && "border-red-500")} />
         </div>
         {discount && discountBad && (
           <p className="text-right text-xs text-red-600">{can(me.role, "manage") ? "Discount is not valid" : `Cashiers may give up to ${db.settings.maxDiscountPct}% discount`}</p>
         )}
         <div className="flex items-end justify-between">
-          <span className="text-slate-600">Total</span>
+          <span className="text-muted">Total</span>
           <div className="text-right">
             <div className="text-4xl font-bold tabular">{money(total)}</div>
-            <div className="text-sm text-slate-500">≈ {money(Math.round(total * rate), "ZWG")}</div>
+            <div className="text-sm text-subtle">≈ {money(Math.round(total * rate), "ZWG")}</div>
           </div>
         </div>
         <ErrorText error={error} />
@@ -243,11 +246,11 @@ function Till() {
 
   const sync = syncStatus({ pending: store.outbox.pending, failed: store.outbox.failed.length, online, remote: store.supabase });
   return (
-    <div className="flex h-dvh flex-col bg-slate-100">
+    <div className="flex h-dvh flex-col bg-surface-3">
       <header className="flex items-center justify-between gap-3 bg-navy-950 px-4 py-2.5 text-white">
         <div className="flex min-w-0 items-center gap-4">
-          <Link href={me.role === "cashier" ? "/sales" : "/dashboard"} className="flex items-center gap-1.5 text-slate-200 hover:text-white">
-            <Icons.back /> Back
+          <Link href={me.role === "cashier" ? "/sales" : "/dashboard"} aria-label="Back" className="flex items-center gap-1.5 text-slate-200 hover:text-white">
+            <Icons.back /> <span className="hidden sm:inline">Back</span>
           </Link>
           <div className="truncate">
             <span className="font-semibold">{db.shop.name}</span>
@@ -281,17 +284,21 @@ function Till() {
               ⋯{db.held.length ? <span className="ml-1 text-xs">{db.held.length}</span> : null}
             </button>
             {menu && (
-              <div role="menu" className="absolute right-0 top-full z-30 mt-2 w-44 overflow-hidden rounded-lg bg-white text-navy-950 shadow-lg">
-                <button role="menuitem" className="block w-full px-4 py-3 text-left hover:bg-slate-100" onClick={() => { setMenu(false); setShowShift(true); }}>
+              <div role="menu" className="absolute right-0 top-full z-30 mt-2 w-44 overflow-hidden rounded-lg bg-surface text-fg shadow-lg">
+                <button role="menuitem" className="block w-full px-4 py-3 text-left hover:bg-surface-3" onClick={() => { setMenu(false); setShowShift(true); }}>
                   {shift ? "Close shift" : "Open shift"}
                 </button>
-                <button role="menuitem" className="block w-full px-4 py-3 text-left hover:bg-slate-100" onClick={() => { setMenu(false); setShowHeld(true); }}>
+                <button role="menuitem" className="block w-full px-4 py-3 text-left hover:bg-surface-3" onClick={() => { setMenu(false); setShowHeld(true); }}>
                   Held sales{db.held.length ? ` (${db.held.length})` : ""}
+                </button>
+                <button role="menuitem" className="block w-full px-4 py-3 text-left hover:bg-surface-3" onClick={() => { setMenu(false); void setTheme(theme === "dark" ? "light" : "dark"); }}>
+                  {theme === "dark" ? "Light mode" : "Dark mode"}
                 </button>
               </div>
             )}
           </div>
           <span className={cn("h-2.5 w-2.5 rounded-full", online ? "bg-emerald-400" : "bg-amber-400")} title={online ? "Online" : "Offline"} />
+          <ThemeToggle className="hidden sm:grid" />
         </div>
       </header>
       {store.outbox.failed.map((f) => (
@@ -333,7 +340,7 @@ function Till() {
                   onClick={() => setCat(c)}
                   aria-label={`Show ${label}`}
                   aria-pressed={cat === c}
-                  className={cn("flex shrink-0 items-center gap-1 rounded-full border px-4 py-2 text-sm font-medium", cat === c ? "border-navy-950 bg-navy-950 text-white" : "border-slate-300 bg-white text-navy-900")}
+                  className={cn("flex shrink-0 items-center gap-1 rounded-full border px-4 py-2 text-sm font-medium", cat === c ? "border-navy-950 bg-navy-950 text-white" : "border-line-strong bg-surface text-fg")}
                 >
                   {c === "Favourites" && <Icons.star width={14} height={14} aria-hidden />}
                   {label}
@@ -352,25 +359,25 @@ function Till() {
                   disabled={out}
                   aria-label={`${p.name}, ${money(p.priceMinor)}, ${out ? "out of stock" : `${p.stock} in stock`}${q ? `, ${q} in cart` : ""}`}
                   className={cn(
-                    "relative flex h-20 flex-col justify-between rounded-xl border bg-white p-2 text-left text-sm shadow-sm sm:h-28 sm:p-3 sm:text-base",
-                    q ? "border-brand-600 ring-1 ring-brand-600" : "border-slate-200 hover:border-slate-300",
+                    "relative flex h-20 flex-col justify-between rounded-xl border bg-surface p-2 text-left text-sm shadow-sm sm:h-28 sm:p-3 sm:text-base",
+                    q ? "border-focus ring-1 ring-focus" : "border-line hover:border-line-strong",
                     out && "cursor-not-allowed opacity-60",
                   )}
                 >
-                  <span className={cn("line-clamp-2 pr-5 font-medium leading-tight sm:pr-6", out && "text-slate-400")}>{p.name}</span>
+                  <span className={cn("line-clamp-2 pr-5 font-medium leading-tight sm:pr-6", out && "text-subtle")}>{p.name}</span>
                   {q > 0 && <span className="absolute right-2 top-2 grid h-6 min-w-6 place-items-center rounded-full bg-brand-600 px-1.5 text-xs font-bold text-white">{q}</span>}
                   <span className="flex items-end justify-between">
                     <span className="font-bold tabular sm:text-lg">{money(p.priceMinor)}</span>
-                    <span className={cn("text-sm", out ? "text-red-600" : "text-slate-500")}>{out ? "Out" : p.stock}</span>
+                    <span className={cn("text-sm", out ? "text-red-600" : "text-subtle")}>{out ? "Out" : p.stock}</span>
                   </span>
                 </button>
               );
             })}
-            {!products.length && <p className="col-span-full py-10 text-center text-slate-500">No products match.</p>}
+            {!products.length && <p className="col-span-full py-10 text-center text-subtle">No products match.</p>}
           </div>
         </section>
 
-        <aside className="hidden w-[400px] shrink-0 border-l border-slate-200 lg:block">{cartPanel}</aside>
+        <aside className="hidden w-[400px] shrink-0 border-l border-line lg:block">{cartPanel}</aside>
       </div>
 
       {/* Mobile cart */}
@@ -419,12 +426,12 @@ function Till() {
           )}
           {done.changeMinor > 0 && (
             <div className="mb-4 text-center">
-              <div className="text-slate-500">Give change</div>
+              <div className="text-subtle">Give change</div>
               <div className="text-4xl font-bold tabular">{money(done.changeMinor, done.changeCurrency)}</div>
             </div>
           )}
           {done.creditMinor > 0 && <p className="mb-3 text-center text-amber-700">{money(done.creditMinor)} put on {customer?.name}&apos;s account.</p>}
-          <div className="rounded-xl border border-slate-200 bg-slate-50 py-3">
+          <div className="rounded-xl border border-line bg-surface-2 py-3">
             <Receipt db={db} sale={done} />
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2">
@@ -445,14 +452,14 @@ function Till() {
       )}
 
       <Modal open={pickCustomer} onClose={() => setPickCustomer(false)} title="Choose customer">
-        <ul className="divide-y divide-slate-100">
+        <ul className="divide-y divide-line">
           {db.customers.map((c) => {
             const over = c.creditLimitMinor > 0 && c.balanceMinor >= c.creditLimitMinor;
             const near = !over && c.creditLimitMinor > 0 && c.balanceMinor >= c.creditLimitMinor * 0.8;
             return (
             <li key={c.id}>
               <button
-                className="flex w-full items-center justify-between py-3 text-left hover:bg-slate-50"
+                className="flex w-full items-center justify-between py-3 text-left hover:bg-surface-2"
                 onClick={() => {
                   setCustomerId(c.id);
                   setPickCustomer(false);
@@ -460,13 +467,13 @@ function Till() {
               >
                 <span>
                   <span className="block font-medium">{c.name}</span>
-                  <span className="text-sm text-slate-500">{c.phone}</span>
+                  <span className="text-sm text-subtle">{c.phone}</span>
                 </span>
                 <span className="text-right text-sm">
                   <span className={cn("block", over && "font-semibold text-red-700")}>Owes {money(c.balanceMinor)}</span>
-                  <span className="text-slate-500">Limit {money(c.creditLimitMinor)}</span>
+                  <span className="text-subtle">Limit {money(c.creditLimitMinor)}</span>
                   {over && <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 text-xs font-semibold text-red-800">Over limit</span>}
-                  {c.creditLimitMinor === 0 && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-700">No credit</span>}
+                  {c.creditLimitMinor === 0 && <span className="ml-2 rounded bg-surface-3 px-1.5 py-0.5 text-xs font-semibold text-fg-2">No credit</span>}
                   {near && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800">Near limit</span>}
                 </span>
               </button>
@@ -474,7 +481,7 @@ function Till() {
             );
           })}
         </ul>
-        <p className="mt-3 text-sm text-slate-500">
+        <p className="mt-3 text-sm text-subtle">
           Add new customers on the{" "}
           <Link className="underline" href="/customers">
             Customers
@@ -485,14 +492,14 @@ function Till() {
 
       <Modal open={showHeld} onClose={closeHeld} title="Held sales">
         {!db.held.length ? (
-          <p className="text-slate-500">No sales are on hold.</p>
+          <p className="text-subtle">No sales are on hold.</p>
         ) : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-line">
             {db.held.map((h) => (
               <li key={h.id} className="flex items-center justify-between py-3">
                 <span>
                   <span className="block font-medium">{h.label}</span>
-                  <span className="text-sm text-slate-500">{dateTime(h.at)}</span>
+                  <span className="text-sm text-subtle">{dateTime(h.at)}</span>
                 </span>
                 <Button
                   size="sm"

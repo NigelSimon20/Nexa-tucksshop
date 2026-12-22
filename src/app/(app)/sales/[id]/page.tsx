@@ -41,7 +41,7 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
         subtitle={`${dateLong(sale.at)} · ${userName(db, sale.cashierId)}`}
         actions={
           <>
-            <Link href="/sales" className="inline-flex h-10 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold">
+            <Link href="/sales" className="inline-flex h-10 items-center rounded-lg border border-line-strong bg-surface px-4 text-sm font-semibold">
               All sales
             </Link>
             <Button variant="secondary" onClick={share}>
@@ -78,7 +78,7 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
                   <Td>{i.name}</Td>
                   <Td className="tabular">{i.qty}</Td>
                   <Td className="tabular">{money(i.unitPriceMinor)}</Td>
-                  <Td className="tabular text-slate-500">{money(i.unitCostMinor)}</Td>
+                  <Td className="tabular text-subtle">{money(i.unitCostMinor)}</Td>
                   <Td className="text-right font-medium tabular">{money(i.qty * i.unitPriceMinor)}</Td>
                 </tr>
               ))}
@@ -86,7 +86,7 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
             <div className="mt-3 space-y-1 text-right text-sm">
               {sale.discountMinor > 0 && <div>Discount: -{money(sale.discountMinor)}</div>}
               <div className="text-lg font-bold">Total {money(sale.totalMinor)}</div>
-              <div className="text-slate-500">
+              <div className="text-subtle">
                 Gross profit {money(Math.round(sale.totalMinor - cost))} · rate 1 USD = {sale.rate} ZiG
               </div>
             </div>
@@ -104,7 +104,7 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
                       </Td>
                       <Td>{r.lines.map((l) => `${l.qty} × ${sale.items.find((i) => i.id === l.saleItemId)?.name ?? ""}`).join(", ")}</Td>
                       <Td className="tabular">
-                        {money(r.refundMinor, r.refundCurrency)} <span className="text-xs text-slate-500">{r.refundMethod}</span>
+                        {money(r.refundMinor, r.refundCurrency)} <span className="text-xs text-subtle">{r.refundMethod}</span>
                       </Td>
                       <Td>{r.reason}</Td>
                     </tr>
@@ -138,7 +138,7 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
             </Table>
           </Card>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-slate-100 py-4">
+        <div className="rounded-xl border border-line bg-surface-3 py-4">
           <Receipt db={db} sale={sale} />
         </div>
       </div>
@@ -146,7 +146,7 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
       {returning && <ReturnModal sale={sale} onClose={() => setReturning(false)} />}
       <Modal open={voiding} onClose={() => setVoiding(false)} title={`Void ${sale.number}?`}>
         <div className="space-y-4">
-          <p className="text-sm text-slate-600">Stock goes back on the shelf and any credit is taken off the customer&apos;s account. Hand back the money yourself.</p>
+          <p className="text-sm text-muted">Stock goes back on the shelf and any credit is taken off the customer&apos;s account. Hand back the money yourself.</p>
           <ErrorText error={error} />
           <Field label="Reason">
             <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Rang up twice" />

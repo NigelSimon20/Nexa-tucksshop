@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { Icons } from "./icons";
 import { can, useStore } from "@/lib/data/store";
 import { daysLeft } from "@/lib/data/selectors";
@@ -116,7 +117,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <Link href="/notifications" className="relative rounded-lg p-1.5 text-slate-200 hover:bg-white/10" aria-label={`Notifications, ${unread} unread`}>
       <Icons.bell />
       {unread > 0 && (
-        <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white">{unread > 99 ? "99+" : unread}</span>
+        <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-danger px-1 text-[11px] font-bold text-white">{unread > 99 ? "99+" : unread}</span>
       )}
     </Link>
   );
@@ -153,8 +154,13 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const userBlock = (
     <div className="border-t border-white/10 px-4 py-3 text-sm">
-      <div className="font-medium text-white">{me.fullName}</div>
-      <div className="text-xs capitalize text-slate-400">{me.role}</div>
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <div className="font-medium text-white">{me.fullName}</div>
+          <div className="text-xs capitalize text-slate-400">{me.role}</div>
+        </div>
+        <ThemeToggle className="text-slate-200" />
+      </div>
       <div className="mt-2 flex gap-4 text-xs text-slate-300">
         <Link className="hover:text-white" href="/change-password">
           Change password
@@ -167,7 +173,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-canvas">
       {/* Desktop sidebar (owners and managers) */}
       {!cashier && (
         <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col bg-navy-950 lg:flex">
@@ -216,7 +222,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className={cn(!cashier && "lg:pl-60")}>
         <StatusStrip />
         {db.shop.subscriptionStatus === "trial" && (
-          <div className="bg-brand-50 px-4 py-2 text-sm text-navy-900 lg:px-8">
+          <div className="bg-brand-50 px-4 py-2 text-sm text-fg lg:px-8">
             Free trial: {left} days left on the Tuckshop plan (US$5/month).{" "}
             {can(me.role, "owner") && (
               <Link href="/subscription" className="font-semibold underline">
@@ -229,12 +235,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       {/* Bottom bar: the cashier's four jobs, on every size; owners and managers on phones */}
-      <nav aria-label="Quick" className={cn("fixed inset-x-0 bottom-0 z-30 grid border-t border-slate-200 bg-white", cashier ? "grid-cols-4" : "grid-cols-5 lg:hidden")}>
+      <nav aria-label="Quick" className={cn("fixed inset-x-0 bottom-0 z-30 grid border-t border-line bg-surface", cashier ? "grid-cols-4" : "grid-cols-5 lg:hidden")}>
         {(cashier ? CASHIER_BAR : OWNER_BAR.filter((n) => !n.need || can(me.role, n.need))).map((n) => {
           const I = Icons[n.icon];
           const on = path === base(n.href);
           return (
-            <Link key={n.href} href={n.href} aria-current={on ? "page" : undefined} className={cn("flex flex-col items-center gap-0.5 py-2 text-center text-[11px] leading-tight", on ? "text-brand-600" : "text-slate-500")}>
+            <Link key={n.href} href={n.href} aria-current={on ? "page" : undefined} className={cn("flex flex-col items-center gap-0.5 py-2 text-center text-[11px] leading-tight", on ? "text-link" : "text-subtle")}>
               <I />
               {n.label}
             </Link>
@@ -265,8 +271,8 @@ export function StatusStrip() {
   const sync = syncStatus({ pending: store.outbox.pending, failed: store.outbox.failed.length, online, remote: store.supabase });
   const sep = <span className="text-slate-300" aria-hidden="true">·</span>;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-200 bg-white px-4 py-2 text-xs text-slate-600 lg:px-8" role="status" aria-label="Shop status">
-      <span className="font-semibold text-navy-900">{db.shop.name}</span>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line bg-surface px-4 py-2 text-xs text-muted lg:px-8" role="status" aria-label="Shop status">
+      <span className="font-semibold text-fg">{db.shop.name}</span>
       {sep}
       {rate ? (
         <span className={cn(!rateToday && "font-semibold text-amber-700")}>
@@ -276,7 +282,7 @@ export function StatusStrip() {
         <span className="font-semibold text-amber-700">No ZiG rate set</span>
       )}
       {sep}
-      <Link href="/cash" className={cn("hover:underline", !shift && "text-slate-500")}>
+      <Link href="/cash" className={cn("hover:underline", !shift && "text-subtle")}>
         {shift ? `Shift open since ${dateTime(shift.openedAt)}` : "No shift open"}
       </Link>
       {sep}
@@ -287,7 +293,7 @@ export function StatusStrip() {
 
 export function FullScreenSpinner() {
   return (
-    <div className="grid min-h-screen place-items-center bg-slate-50">
+    <div className="grid min-h-screen place-items-center bg-surface-2">
       <span className="h-8 w-8 animate-spin rounded-full border-4 border-brand-600 border-t-transparent" aria-label="Loading" />
     </div>
   );

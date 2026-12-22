@@ -43,11 +43,11 @@ export function ReturnModal({ sale, onClose }: { sale: Sale; onClose: () => void
     <Modal open onClose={onClose} title={`Return items from ${sale.number}`}>
       <div className="space-y-4">
         <ErrorText error={error} />
-        <div className="divide-y divide-slate-100">
+        <div className="divide-y divide-line">
           {lines.map(({ item, left }) => (
             <div key={item.line} className="flex items-center justify-between gap-3 py-2">
               <span className="flex-1">
-                {item.name} <span className="text-sm text-slate-500">· {left} of {item.qty} can come back</span>
+                {item.name} <span className="text-sm text-subtle">· {left} of {item.qty} can come back</span>
               </span>
               <Input
                 inputMode="numeric"
