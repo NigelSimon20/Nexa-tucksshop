@@ -39,6 +39,7 @@ function Till() {
   const [done, setDone] = useState<(Sale & { pending?: boolean }) | null>(null);
   const [pickCustomer, setPickCustomer] = useState(false);
   const [showHeldState, setShowHeld] = useState(false);
+  const [menu, setMenu] = useState(false);
   const [heldUrlClosed, setHeldUrlClosed] = useState(false);
   const showHeld = showHeldState || (heldFromUrl && !heldUrlClosed);
   const closeHeld = () => {
@@ -262,12 +263,34 @@ function Till() {
             <span className="sm:hidden">{sync.short}</span>
             <span className="hidden sm:inline">{sync.label}</span>
           </span>
-          <button onClick={() => setShowShift(true)} className="hover:underline">
+          <button onClick={() => setShowShift(true)} className="hidden hover:underline sm:inline">
             {shift ? "Close shift" : "Open shift"}
           </button>
-          <button onClick={() => setShowHeld(true)} className="hover:underline">
+          <button onClick={() => setShowHeld(true)} className="hidden hover:underline sm:inline">
             Held sales{db.held.length ? ` (${db.held.length})` : ""}
           </button>
+          {/* RT-09: on a phone these two go in a menu, so the shop name keeps its room. */}
+          <div className="relative sm:hidden">
+            <button
+              onClick={() => setMenu((v) => !v)}
+              aria-haspopup="menu"
+              aria-expanded={menu}
+              aria-label={`Till menu${db.held.length ? `, ${db.held.length} held` : ""}`}
+              className="rounded-lg px-2 py-1 text-lg leading-none hover:bg-white/10"
+            >
+              ⋯{db.held.length ? <span className="ml-1 text-xs">{db.held.length}</span> : null}
+            </button>
+            {menu && (
+              <div role="menu" className="absolute right-0 top-full z-30 mt-2 w-44 overflow-hidden rounded-lg bg-white text-navy-950 shadow-lg">
+                <button role="menuitem" className="block w-full px-4 py-3 text-left hover:bg-slate-100" onClick={() => { setMenu(false); setShowShift(true); }}>
+                  {shift ? "Close shift" : "Open shift"}
+                </button>
+                <button role="menuitem" className="block w-full px-4 py-3 text-left hover:bg-slate-100" onClick={() => { setMenu(false); setShowHeld(true); }}>
+                  Held sales{db.held.length ? ` (${db.held.length})` : ""}
+                </button>
+              </div>
+            )}
+          </div>
           <span className={cn("h-2.5 w-2.5 rounded-full", online ? "bg-emerald-400" : "bg-amber-400")} title={online ? "Online" : "Offline"} />
         </div>
       </header>
@@ -301,16 +324,22 @@ function Till() {
             {scanMsg ?? ""}
           </p>
           <div className="mt-1 flex gap-2 overflow-x-auto pb-1">
-            {["All", "Favourites", "Most sold", ...db.categories].map((c) => (
-              <button
-                key={c}
-                onClick={() => setCat(c)}
-                className={cn("flex shrink-0 items-center gap-1 rounded-full border px-4 py-2 text-sm font-medium", cat === c ? "border-navy-950 bg-navy-950 text-white" : "border-slate-300 bg-white text-navy-900")}
-              >
-                {c === "Favourites" && <Icons.star width={14} height={14} />}
-                {c}
-              </button>
-            ))}
+            {["All", "Favourites", "Most sold", ...db.categories].map((c) => {
+              // RT-08: products with a blank category gave an empty, unlabelled chip.
+              const label = c || "No category";
+              return (
+                <button
+                  key={label}
+                  onClick={() => setCat(c)}
+                  aria-label={`Show ${label}`}
+                  aria-pressed={cat === c}
+                  className={cn("flex shrink-0 items-center gap-1 rounded-full border px-4 py-2 text-sm font-medium", cat === c ? "border-navy-950 bg-navy-950 text-white" : "border-slate-300 bg-white text-navy-900")}
+                >
+                  {c === "Favourites" && <Icons.star width={14} height={14} aria-hidden />}
+                  {label}
+                </button>
+              );
+            })}
           </div>
           <div className="mt-3 grid flex-1 auto-rows-min grid-cols-3 gap-2 overflow-y-auto pb-24 sm:grid-cols-3 sm:gap-3 xl:grid-cols-4 lg:pb-0">
             {products.map((p) => {

@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { Icons } from "@/components/icons";
-import { belowCostWarning } from "@/lib/domain/pricing";
+import { belowCostWarning, costCorrectionEffect, costText, parseCost } from "@/lib/domain/pricing";
 import { OPENING_IMPORT_REF, planImport, planSummary, rejectedRows, type ImportPlan } from "@/lib/domain/productImport";
 import { Button, Card, Checkbox, Empty, ErrorText, Field, Input, Modal, PageHeader, Select, StockBadge, Table, Td, attempt, useErrorAbout } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
@@ -359,11 +359,12 @@ function PriceHistory({ productId }: { productId: string }) {
 /** Correct a wrong cost: revalues the stock on hand, and the difference goes to the P&L. */
 function CostCorrection({ product, onClose }: { product: Product; onClose: () => void }) {
   const { correctCost } = useShop();
-  const [cost, setCost] = useState((product.avgCostMinor / 100).toFixed(2));
+  // RT-03: left blank, so the preview shows no effect until a new cost is typed.
+  const [cost, setCost] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useErrorAbout([cost, note]);
-  const newCost = parseMoney(cost);
-  const effect = Number.isNaN(newCost) ? 0 : Math.round(Math.max(0, product.stock) * (newCost - product.avgCostMinor));
+  const newCost = parseCost(cost);
+  const effect = costCorrectionEffect(product.stock, product.avgCostMinor, cost);
   return (
     <Modal open onClose={onClose} title={`Correct the cost of ${product.name}`}>
       <div className="space-y-4">
@@ -372,13 +373,16 @@ function CostCorrection({ product, onClose }: { product: Product; onClose: () =>
           Use this only when the cost is wrong (for example, a goods received entry with the wrong price). The {Math.max(0, product.stock)} {product.unit} in stock are revalued
           and the difference shows on the profit and loss as a stock revaluation.
         </p>
-        <Field label="Correct cost (USD)" hint={`Now ${money(product.avgCostMinor)}`}>
-          <Input inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} />
+        <Field label="Correct cost (USD)" hint={`Now US$${costText(product.avgCostMinor)}`}>
+          <Input inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} placeholder={costText(product.avgCostMinor)} />
         </Field>
         <Field label="Why">
           <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Invoice INV-77 was US$2.60, not US$2.06" />
         </Field>
-        {effect !== 0 && <p className="text-sm font-semibold">Effect on profit: {effect > 0 ? "+" : ""}{money(effect)}</p>}
+        <p className="text-sm font-semibold">
+          Effect on profit: {effect > 0 ? "+" : ""}
+          {money(effect)}
+        </p>
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
@@ -386,7 +390,7 @@ function CostCorrection({ product, onClose }: { product: Product; onClose: () =>
           <Button
             onClick={() =>
               void attempt(async () => {
-                if (Number.isNaN(newCost)) throw new Error("Enter a cost like 1.20");
+                if (Number.isNaN(newCost)) throw new Error("Enter a cost like 1.20 or 0.8833");
                 await correctCost(product.id, newCost, note.trim());
               }, setError).then((ok) => ok && onClose())
             }

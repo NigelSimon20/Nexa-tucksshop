@@ -14,6 +14,7 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const current = db.rates[0];
+  const hasManager = db.users.some((u) => u.role === "manager" && u.status === "active");
   const demoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 
   return (
@@ -113,6 +114,12 @@ export default function SettingsPage() {
             hint="They count the float at the start and cash up at the end, per currency."
             checked={s.requireShift}
             onChange={(v) => setS({ ...s, requireShift: v })}
+          />
+          <Checkbox
+            label="Counts must be approved by someone else"
+            hint="An owner's or manager's own stock count then needs another owner or manager. Leave it off in a one-person shop."
+            checked={s.countsNeedOtherApprover ?? hasManager}
+            onChange={(v) => setS({ ...s, countsNeedOtherApprover: v })}
           />
           <Field label="Receipt footer">
             <Input value={s.receiptFooter} onChange={(e) => setS({ ...s, receiptFooter: e.target.value })} placeholder="e.g. Goods once sold are not returnable without a receipt" />

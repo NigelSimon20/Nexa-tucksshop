@@ -28,7 +28,7 @@ export default function NotificationsPage() {
                   <div className="flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium">{n.title}</span>
-                      {n.resolvedAt ? <Badge tone="green">Back in stock</Badge> : <Badge tone={tone}>{label}</Badge>}
+                      {n.resolvedAt ? <Badge tone="green">{n.kind === "approval" || n.kind === "shift" ? "Done" : "Back in stock"}</Badge> : <Badge tone={tone}>{label}</Badge>}
                     </div>
                     <p className="text-sm text-slate-600">{n.body}</p>
                     <p className="mt-0.5 text-xs text-slate-400">{dateTime(n.at)}</p>

@@ -11,8 +11,11 @@ import type { CloseShiftResult, Currency, Shift } from "@/lib/types";
  * without seeing what is expected. Only after the count is saved does the database say what was
  * expected; a difference then needs a reason, and an owner or manager approves it.
  */
-export function ShiftModal({ shift, onClose }: { shift: Shift | null; onClose: () => void }) {
+export function ShiftModal({ shift: opened, onClose }: { shift: Shift | null; onClose: () => void }) {
   const { openShift, closeShift, explainShift } = useStore();
+  // RT-06: keep the shift the dialog was opened for. Saving the count reloads the shifts, and the
+  // page's "open shift" then becomes null; following it turned this dialog into "Open shift".
+  const [shift] = useState(opened);
   const [usd, setUsd] = useState("");
   const [zwg, setZwg] = useState("");
   const [reason, setReason] = useState("");

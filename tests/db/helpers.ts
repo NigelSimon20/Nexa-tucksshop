@@ -121,6 +121,13 @@ export async function addProduct(s: TestShop, name: string, priceMinor: number, 
   return data.id as string;
 }
 
+/** Add a manager to a test shop and sign them in. */
+export async function addManager(s: TestShop) {
+  const { data: u } = await s.admin.auth.admin.createUser({ email: staffEmail(s.code, "manager"), password: PASSWORD, email_confirm: true });
+  await s.admin.from("memberships").insert({ shop_id: s.shopId, user_id: u.user!.id, full_name: "Rudo Manager", login: "manager", role: "manager" });
+  return { id: u.user!.id, client: await signedIn(staffEmail(s.code, "manager")) };
+}
+
 export async function addCustomer(s: TestShop, balanceMinor = 0, creditLimitMinor = 3000): Promise<string> {
   const { data, error } = await s.admin.from("customers").insert({ shop_id: s.shopId, name: "Mai Ruvimbo", credit_limit_minor: creditLimitMinor, balance_minor: balanceMinor }).select("id").single();
   if (error) throw error;

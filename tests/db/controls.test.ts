@@ -2,18 +2,10 @@
 // failed before the fix.
 
 import { describe, expect, it } from "vitest";
-import { staffEmail } from "@/lib/auth";
 import { profitForPeriod } from "@/lib/domain/profit";
 import { cashOnHand } from "@/lib/data/selectors";
 import { totp } from "../../e2e/helpers";
-import { PASSWORD, addProduct, call, callOverride, loadDb, makeShop, saleInput, signedIn, type TestShop } from "./helpers";
-
-/** Add a manager to a test shop and sign them in. */
-async function addManager(s: TestShop) {
-  const { data: u } = await s.admin.auth.admin.createUser({ email: staffEmail(s.code, "manager"), password: PASSWORD, email_confirm: true });
-  await s.admin.from("memberships").insert({ shop_id: s.shopId, user_id: u.user!.id, full_name: "Rudo Manager", login: "manager", role: "manager" });
-  return { id: u.user!.id, client: await signedIn(staffEmail(s.code, "manager")) };
-}
+import { PASSWORD, addManager, addProduct, call, callOverride, loadDb, makeShop, saleInput, signedIn, type TestShop } from "./helpers";
 
 const shiftOf = async (s: TestShop) => {
   const { data } = await s.admin.from("shifts").select("*").eq("shop_id", s.shopId).order("opened_at", { ascending: false }).limit(1).single();

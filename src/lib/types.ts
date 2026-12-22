@@ -357,6 +357,8 @@ export interface Settings {
   receiptFooter: string;
   vatRegistered: boolean;
   tin: string;
+  /** RT-07: an owner's or manager's own stock count needs someone else's approval. Unset: on when the shop has a manager. */
+  countsNeedOtherApprover?: boolean;
 }
 
 export interface HeldCart {
