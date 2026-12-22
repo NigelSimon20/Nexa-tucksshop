@@ -48,6 +48,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: "Reports",
     items: [
+      { href: "/today", label: "Today so far", icon: "bars", need: "manage" },
       { href: "/dashboard", label: "Dashboard", icon: "home", need: "manage" },
       { href: "/reports?r=pl", label: "Profit and loss", icon: "bars", need: "manage" },
       { href: "/reports?r=valuation", label: "Stock value", icon: "bars", need: "manage" },
@@ -254,8 +255,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 }
 
+// Phase 6.8: on a phone the owner starts from "Today so far"; the dashboard is in the menu.
 const OWNER_BAR: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: "home", need: "manage" },
+  { href: "/today", label: "Today", icon: "home", need: "manage" },
   { href: "/till", label: "Till", icon: "cart" },
   { href: "/sales", label: "Sales", icon: "receipt" },
   { href: "/products", label: "Products", icon: "box", need: "manage" },

@@ -334,7 +334,7 @@ export interface ExchangeRate {
 export interface Notification {
   id: string;
   at: string;
-  kind: "low_stock" | "out_of_stock" | "credit" | "subscription" | "shift" | "approval";
+  kind: "low_stock" | "out_of_stock" | "credit" | "subscription" | "shift" | "approval" | "void" | "discount";
   title: string;
   body: string;
   read: boolean;

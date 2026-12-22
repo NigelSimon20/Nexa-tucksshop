@@ -5,7 +5,7 @@ import { Badge, Button, Card, Empty, PageHeader } from "@/components/ui";
 import { useShop } from "@/lib/data/store";
 import { cn, dateTime } from "@/lib/format";
 
-const LABEL = { low_stock: ["Low stock", "amber"], out_of_stock: ["Out of stock", "red"], credit: ["Credit", "amber"], subscription: ["Subscription", "blue"], shift: ["Shift", "slate"], approval: ["To approve", "amber"] } as const;
+const LABEL = { low_stock: ["Low stock", "amber"], out_of_stock: ["Out of stock", "red"], credit: ["Credit", "amber"], subscription: ["Subscription", "blue"], shift: ["Shift", "slate"], approval: ["To approve", "amber"], void: ["Void", "red"], discount: ["Discount", "amber"] } as const;
 
 export default function NotificationsPage() {
   const { db, markRead } = useShop();

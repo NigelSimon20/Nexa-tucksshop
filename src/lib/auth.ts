@@ -32,6 +32,7 @@ export function checkNewPassword(pw: string): string | null {
 /** Which roles may open a page. Pages not listed are open to every signed-in shop member. */
 export const ROUTE_ROLES: [prefix: string, roles: ("owner" | "manager" | "cashier")[]][] = [
   ["/dashboard", ["owner", "manager"]],
+  ["/today", ["owner", "manager"]],
   ["/products", ["owner", "manager"]],
   ["/stock", ["owner", "manager"]],
   ["/buying", ["owner", "manager"]],

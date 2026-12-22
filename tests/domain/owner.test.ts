@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { overDrawerLimit, shiftDifferenceMessage, waLink, waNumber } from "@/lib/domain/owner";
+import { endOfDayMessage, overDrawerLimit, shiftDifferenceMessage, waLink, waNumber } from "@/lib/domain/owner";
 import type { Settings } from "@/lib/types";
 
 const settings = (extra: Partial<Settings> = {}): Settings => ({ receiptWidth: "58", maxDiscountPct: 10, requireShift: true, receiptFooter: "", vatRegistered: false, tin: "", ...extra });
@@ -40,6 +40,31 @@ describe("6.2 shift difference message", () => {
     });
     expect(text).toBe(
       "Mai Chipo Tuckshop: shift SH-0007 closed by Tatenda with a difference.\nShort US$2.00 (expected US$45.20, counted US$43.20)\nReason: Gave too much change\nApprove it in Nexa Tuckshop → Cash.",
+    );
+  });
+});
+
+describe("6.8 end-of-day message", () => {
+  it("puts the day's figures in one message, leaving out what didn't happen", () => {
+    const text = endOfDayMessage({
+      shopName: "Mai Chipo Tuckshop", day: "2026-12-22", salesCount: 41, revenueMinor: 18_250, grossMinor: 4_120, expensesMinor: 500, netMinor: 3_620,
+      methods: [{ label: "Cash (USD)", currency: "USD", amount: 12_000 }, { label: "EcoCash (ZiG)", currency: "ZWG", amount: 53_500 }, { label: "Card", currency: "USD", amount: 0 }],
+      voids: 1, discountMinor: 0, cash: { USD: 15_400, ZWG: 80_000 }, owedMinor: 2_300, lowStock: ["Bread loaf", "Sugar 2kg"], openShifts: 0,
+    });
+    expect(text).toBe(
+      [
+        "Mai Chipo Tuckshop · 2026-12-22",
+        "Sales: US$182.50 (41 sales)",
+        "  Cash (USD): US$120.00",
+        "  EcoCash (ZiG): ZiG535.00",
+        "Gross profit: US$41.20",
+        "Expenses: US$5.00",
+        "Net: US$36.20",
+        "Cash in the shop: US$154.00 + ZiG800.00",
+        "Customers owe: US$23.00",
+        "Voided sales: 1",
+        "Running low: Bread loaf, Sugar 2kg",
+      ].join("\n"),
     );
   });
 });

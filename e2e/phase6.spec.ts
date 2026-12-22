@@ -233,3 +233,24 @@ test("6.7 first-day checklist on the dashboard; products from the starter list",
   await page.reload();
   await expect(page.getByRole("heading", { name: /^First day/ })).toHaveCount(0);
 });
+
+test("6.8 on a phone the owner starts from 'Today so far' and can send the day on WhatsApp", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, "chipo");
+  await page.goto("/sales");
+  await page.getByRole("navigation", { name: "Quick" }).getByRole("link", { name: "Today" }).click();
+  await expect(page).toHaveURL(/\/today$/);
+  await expect(page.getByRole("heading", { name: "Today so far" })).toBeVisible();
+  for (const label of ["Sales", "Gross profit", "Cash USD", "Cash ZiG", "Expenses", "Net"]) await expect(page.locator("main").getByText(label, { exact: true }).first()).toBeVisible();
+  const wa = page.getByRole("link", { name: "Send end-of-day summary on WhatsApp" });
+  await expect(wa).toHaveAttribute("href", /^https:\/\/wa\.me\/\d*\?text=E2E%20test%20shop%20%C2%B7%20\d{4}-\d{2}-\d{2}%0ASales%3A%20US%24/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  await page.goto("/settings");
+  await page.getByRole("checkbox", { name: /Tell me when someone else voids a sale/ }).check();
+  await page.getByRole("checkbox", { name: /Tell me about discounts above the cashier limit/ }).check();
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("checkbox", { name: /Tell me when someone else voids a sale/ })).toBeChecked();
+});

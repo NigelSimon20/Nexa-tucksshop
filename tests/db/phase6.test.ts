@@ -1,6 +1,6 @@
 // Round 2, Phase 6: product improvements that live in the database.
 import { describe, expect, it } from "vitest";
-import { addCustomer, addProduct, call, makeShop, saleInput } from "./helpers";
+import { addCustomer, addManager, addProduct, call, makeShop, saleInput } from "./helpers";
 
 describe("6.1 Training mode and Start fresh", () => {
   it("training mode is a setting only the owner can turn on", async () => {
@@ -191,5 +191,36 @@ describe("6.5 Debt collection", () => {
     await call(s.owner, "save_settings", { p: { creditBlockDays: 14 } });
     await expect(onCredit(s.cashier)).rejects.toThrow("Mai Ruvimbo has US$5.00 unpaid for more than 14 days. Take a payment before giving more credit.");
     await onCredit(s.owner);
+  });
+});
+
+describe("6.8 Owner away: alerts on voids and big discounts", () => {
+  it("a void by someone other than the owner is reported, when the shop asks for it", async () => {
+    const s = await makeShop({ cash: true });
+    const manager = await addManager(s);
+    const bread = await addProduct(s, "QA Bread", 100, 75, 10);
+    const sell = async () => (await call<{ id: string }>(s.cashier, "complete_sale", { p: saleInput([[bread, 1]], [{ method_id: s.method["cash-usd"]!, amount_minor: 100 }]) })).id;
+    const alerts = async () => (await s.admin.from("notifications").select("title, body").eq("shop_id", s.shopId).eq("kind", "void")).data!;
+    await call(manager.client, "void_sale", { p_id: await sell(), p_reason: "Rang up twice" });
+    expect(await alerts()).toEqual([]); // setting off
+    await call(s.owner, "save_settings", { p: { alertOnVoid: true } });
+    await call(s.owner, "void_sale", { p_id: await sell(), p_reason: "Mine" });
+    expect(await alerts()).toEqual([]); // the owner's own void
+    await call(manager.client, "void_sale", { p_id: await sell(), p_reason: "Customer changed mind" });
+    expect(await alerts()).toEqual([{ title: "Sale voided", body: expect.stringMatching(/^.+-S-\d+ \(US\$1\.00\) voided by .+: Customer changed mind$/) }]);
+  });
+
+  it("a discount above the cashier limit by a manager is reported; within the limit it is not", async () => {
+    const s = await makeShop();
+    const manager = await addManager(s);
+    await call(s.owner, "save_settings", { p: { alertOnBigDiscount: true, maxDiscountPct: 10 } });
+    const bread = await addProduct(s, "QA Bread", 1000, 750, 10);
+    const sale = (who: typeof s.owner, discount: number) =>
+      call(who, "complete_sale", { p: saleInput([[bread, 1]], [{ method_id: s.method["cash-usd"]!, amount_minor: 1000 - discount }], { discount_minor: discount }) });
+    await sale(manager.client, 100); // 10%: at the limit
+    await sale(s.owner, 300); // the owner
+    await sale(manager.client, 250); // 25%
+    const { data } = await s.admin.from("notifications").select("title, body").eq("shop_id", s.shopId).eq("kind", "discount");
+    expect(data).toEqual([{ title: "Big discount", body: expect.stringMatching(/: US\$2\.50 off US\$10\.00 \(25%\) by .+\. The cashier limit is 10%\.$/) }]);
   });
 });

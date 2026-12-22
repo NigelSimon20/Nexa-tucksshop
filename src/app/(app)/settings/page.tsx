@@ -141,7 +141,7 @@ export default function SettingsPage() {
         </div>
       </Card>
 
-      <Card title="Cash drawer and the owner's phone">
+      <Card title="Cash drawer, the owner's phone and alerts">
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <Field label="Drawer limit USD" hint="Leave empty for no limit">
@@ -164,6 +164,18 @@ export default function SettingsPage() {
               onChange={(e) => setS({ ...s, creditBlockDays: Number(e.target.value.replace(/\D/g, "")) || 0 })}
             />
           </Field>
+          <Checkbox
+            label="Tell me when someone else voids a sale"
+            hint="A notification, and the person voiding gets a WhatsApp message to send you."
+            checked={Boolean(s.alertOnVoid)}
+            onChange={(v) => setS({ ...s, alertOnVoid: v })}
+          />
+          <Checkbox
+            label="Tell me about discounts above the cashier limit"
+            hint="Cashiers can't give them; this tells you when a manager does."
+            checked={Boolean(s.alertOnBigDiscount)}
+            onChange={(v) => setS({ ...s, alertOnBigDiscount: v })}
+          />
           <Checkbox
             label="WhatsApp me when a shift closes with a difference"
             hint="The cashier gets a ready-written WhatsApp message to send you after explaining the difference."

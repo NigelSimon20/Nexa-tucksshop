@@ -38,3 +38,39 @@ export function shiftDifferenceMessage(p: { shopName: string; shiftNumber: strin
     });
   return [`${p.shopName}: shift ${p.shiftNumber} closed by ${p.cashier} with a difference.`, ...lines, `Reason: ${p.reason}`, "Approve it in Nexa Tuckshop → Cash."].join("\n");
 }
+
+export interface DaySummaryInput {
+  shopName: string;
+  day: string;
+  salesCount: number;
+  revenueMinor: number;
+  grossMinor: number;
+  expensesMinor: number;
+  netMinor: number;
+  methods: { label: string; currency: Currency; amount: number }[];
+  voids: number;
+  discountMinor: number;
+  cash: Record<Currency, number>;
+  owedMinor: number;
+  lowStock: string[];
+  openShifts: number;
+}
+
+/** Phase 6.8: the day in a WhatsApp message, for an owner who isn't at the shop. */
+export function endOfDayMessage(d: DaySummaryInput): string {
+  const lines = [
+    `${d.shopName} · ${d.day}`,
+    `Sales: ${money(d.revenueMinor)} (${d.salesCount} sale${d.salesCount === 1 ? "" : "s"})`,
+    ...d.methods.filter((m) => m.amount !== 0).map((m) => `  ${m.label}: ${money(m.amount, m.currency)}`),
+    `Gross profit: ${money(d.grossMinor)}`,
+    `Expenses: ${money(d.expensesMinor)}`,
+    `Net: ${money(d.netMinor)}`,
+    `Cash in the shop: ${money(d.cash.USD)} + ${money(d.cash.ZWG, "ZWG")}`,
+    `Customers owe: ${money(d.owedMinor)}`,
+  ];
+  if (d.voids) lines.push(`Voided sales: ${d.voids}`);
+  if (d.discountMinor) lines.push(`Discounts given: ${money(d.discountMinor)}`);
+  if (d.openShifts) lines.push(`Shifts still open: ${d.openShifts}`);
+  if (d.lowStock.length) lines.push(`Running low: ${d.lowStock.slice(0, 8).join(", ")}${d.lowStock.length > 8 ? ` and ${d.lowStock.length - 8} more` : ""}`);
+  return lines.join("\n");
+}

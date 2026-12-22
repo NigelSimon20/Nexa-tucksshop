@@ -11,6 +11,7 @@ import { can } from "@/lib/data/store";
 import { userName } from "@/lib/data/selectors";
 import { dateLong, dateTime, money } from "@/lib/format";
 import { lineTotal, qtyText } from "@/lib/domain/units";
+import { waLink } from "@/lib/domain/owner";
 
 export default function SaleDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -18,6 +19,7 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
   const sale = db.sales.find((s) => s.id === id);
   const [voiding, setVoiding] = useState(false);
   const [returning, setReturning] = useState(false);
+  const [tellOwner, setTellOwner] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useErrorAbout([reason]);
 
@@ -160,7 +162,12 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
               variant="danger"
               onClick={() => {
                 if (reason.trim().length < 3) return setError("Give a reason");
-                void attempt(() => voidSale(sale.id, reason.trim()), setError).then((ok) => ok && setVoiding(false));
+                void attempt(() => voidSale(sale.id, reason.trim()), setError).then((ok) => {
+                  if (!ok) return;
+                  setVoiding(false);
+                  // Phase 6.8: someone other than the owner offers the owner a WhatsApp message.
+                  if (db.settings.alertOnVoid && me?.role !== "owner") setTellOwner(true);
+                });
               }}
             >
               Void sale
@@ -168,6 +175,29 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
           </div>
         </div>
       </Modal>
+      {tellOwner && (
+        <Modal open onClose={() => setTellOwner(false)} title={`${sale.number} voided`}>
+          <div className="space-y-4">
+            <p className="text-sm text-muted">The owner asked to hear about voids. WhatsApp opens with the message written; press Send.</p>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setTellOwner(false)}>
+                Done
+              </Button>
+              <a
+                className="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white hover:bg-emerald-800"
+                target="_blank"
+                rel="noopener"
+                href={waLink(
+                  db.settings.ownerWhatsApp,
+                  `${db.shop.name}: ${me?.fullName ?? "Someone"} voided ${sale.number} (${money(sale.totalMinor)}). Reason: ${reason.trim()}`,
+                )}
+              >
+                Tell the owner on WhatsApp
+              </a>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
