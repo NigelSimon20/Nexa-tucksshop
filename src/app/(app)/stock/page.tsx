@@ -8,6 +8,7 @@ import { dateTime, money } from "@/lib/format";
 import type { StockAdjustment, StockTake } from "@/lib/types";
 import { StockCountModal } from "@/components/stock/StockCountModal";
 import { qtyChars, qtyText, roundQty } from "@/lib/domain/units";
+import { expiryText } from "@/lib/domain/expiry";
 
 const TABS = [
   ["levels", "Stock levels"],
@@ -49,6 +50,23 @@ export default function StockPage() {
           </>
         }
       />
+      {(db.expiring?.length ?? 0) > 0 && (
+        <Card title="Expiring in 7 days" className="mb-4">
+          <p className="mb-2 text-sm text-muted">Still on the shelf, assuming the oldest stock sells first. Sell these first, or adjust them out as Expired.</p>
+          <Table head={["Product", "Batch", "Quantity", "Expiry"]}>
+            {db.expiring!.map((b) => (
+              <tr key={`${b.productId}-${b.grn}-${b.expiryDate}`}>
+                <Td className="font-medium">{b.name}</Td>
+                <Td>{b.grn}</Td>
+                <Td className="tabular">{qtyText(b.qty)}</Td>
+                <Td>
+                  <Badge tone={b.daysLeft < 0 ? "red" : "amber"}>{expiryText(b.daysLeft, b.expiryDate)}</Badge>
+                </Td>
+              </tr>
+            ))}
+          </Table>
+        </Card>
+      )}
       <Segmented options={TABS} value={tab} onChange={setTab} className="mb-4" />
 
       {tab === "levels" && (

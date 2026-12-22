@@ -128,3 +128,27 @@ test("6.3 a product sold by weight asks how much; the bulk price shows from the 
   await page.waitForTimeout(450);
   await done.getByRole("button", { name: "New sale" }).click();
 });
+
+test("6.4 an expiry date on goods received shows on the stock page and as 'sell first' on the till", async ({ page }) => {
+  await signIn(page, "chipo");
+  await page.goto("/buying");
+  await page.getByRole("button", { name: "Receive stock" }).first().click();
+  const d = page.getByRole("dialog", { name: "Receive stock" });
+  await d.getByRole("button", { name: "Add line" }).click();
+  await d.getByLabel("Line 1 product").selectOption({ label: "Salt 1kg" });
+  await d.getByLabel("Line 1 quantity").fill("4");
+  await d.getByLabel("Line 1 unit cost (USD)").fill("0.45");
+  const inThreeDays = new Date(Date.now() + 3 * 86_400_000).toLocaleDateString("en-CA", { timeZone: "Africa/Harare" });
+  await d.getByLabel("Line 1 expiry date").fill(inThreeDays);
+  await d.getByRole("button", { name: "Receive stock" }).click();
+  await expect(d).toHaveCount(0);
+
+  const [, m, day] = inThreeDays.split("-").map(Number);
+  const words = `expires ${day} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m! - 1]}`;
+  await page.goto("/stock");
+  const card = page.locator("section", { has: page.getByRole("heading", { name: "Expiring in 7 days" }) });
+  await expect(card.locator("tr", { hasText: "Salt 1kg" })).toContainText(words);
+
+  await page.goto("/till");
+  await expect(page.getByRole("button", { name: /^Salt 1kg/ })).toContainText(`Sell first · ${words}`);
+});

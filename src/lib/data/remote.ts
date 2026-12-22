@@ -68,15 +68,18 @@ async function loadStaff(sb: SupabaseClient): Promise<Pick<DB, "users">> {
   };
 }
 
-async function loadProducts(sb: SupabaseClient): Promise<Pick<DB, "products" | "categories">> {
-  const rows = await all(sb, "products_v");
+async function loadProducts(sb: SupabaseClient): Promise<Pick<DB, "products" | "categories" | "expiring">> {
+  const [rows, soon] = await Promise.all([all(sb, "products_v"), sb.rpc("expiring_soon", { p_days: 7 })]);
+  const expiring = ((soon.data ?? []) as Row[]).map((r) => ({
+    productId: s(r.product_id), name: s(r.name), expiryDate: s(r.expiry_date), qty: n(r.qty), daysLeft: n(r.days_left), grn: s(r.grn),
+  }));
   const products = rows.map((p) => ({
     id: s(p.id), sku: s(p.sku), barcode: s(p.barcode), name: s(p.name), category: s(p.category), priceMinor: n(p.price_minor),
     avgCostMinor: n(p.avg_cost_minor), // null for cashiers → 0
     stock: n(p.stock), reorderAt: n(p.reorder_at), unit: s(p.unit), favourite: Boolean(p.favourite), active: Boolean(p.active),
     decimalQty: Boolean(p.decimal_qty), packSize: p.pack_size == null ? null : n(p.pack_size), bulkPriceMinor: p.bulk_price_minor == null ? null : n(p.bulk_price_minor),
   }));
-  return { products, categories: [...new Set(products.map((p) => p.category))].sort() };
+  return { products, categories: [...new Set(products.map((p) => p.category))].sort(), expiring };
 }
 
 async function loadSales(sb: SupabaseClient): Promise<Pick<DB, "sales" | "returns">> {
@@ -167,7 +170,7 @@ async function loadBuying(sb: SupabaseClient): Promise<Pick<DB, "suppliers" | "s
     })),
     receipts: grn.map((g) => ({
       id: s(g.id), number: s(g.number), at: s(g.at), supplierId: s(g.supplier_id), invoiceRef: s(g.invoice_ref), totalMinor: n(g.total_minor), paid: Boolean(g.paid),
-      items: (linesBy.get(s(g.id)) ?? []).map((l) => ({ productId: s(l.product_id), qty: n(l.qty), unitCostMinor: n(l.unit_cost_minor) })),
+      items: (linesBy.get(s(g.id)) ?? []).map((l) => ({ productId: s(l.product_id), qty: n(l.qty), unitCostMinor: n(l.unit_cost_minor), expiryDate: l.expiry_date ? s(l.expiry_date) : null })),
     })),
   };
 }

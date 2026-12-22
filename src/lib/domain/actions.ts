@@ -144,7 +144,7 @@ export function completeSale(d: DB, ctx: Ctx, input: CompleteSaleInput): Sale {
 export interface ReceiveStockInput {
   supplierId: string;
   invoiceRef: string;
-  items: { productId: string; qty: number; unitCostMinor: number }[];
+  items: { productId: string; qty: number; unitCostMinor: number; expiryDate?: string | null }[];
   paid: boolean;
   /** How it was paid, when `paid` (paid on delivery). */
   payment?: { methodId: string; reference: string | null };

@@ -94,6 +94,18 @@ export interface GoodsReceiptItem {
   productId: string;
   qty: number;
   unitCostMinor: number;
+  /** Phase 6.4: the batch's expiry date (YYYY-MM-DD), if it has one. */
+  expiryDate?: string | null;
+}
+
+/** Phase 6.4: a batch still on the shelf that expires soon (or has expired). */
+export interface ExpiringBatch {
+  productId: string;
+  name: string;
+  expiryDate: string;
+  qty: number;
+  daysLeft: number;
+  grn: string;
 }
 
 export interface GoodsReceipt {
@@ -432,6 +444,8 @@ export interface DB {
   cashMovements: CashMovement[];
   /** RT-01: cash on hand worked out by the database (owners and managers); absent in demo mode. */
   cashOnHand?: Record<Currency, number> | null;
+  /** Phase 6.4: batches on the shelf expiring within 7 days, soonest first. */
+  expiring?: ExpiringBatch[];
   adjustments: StockAdjustment[];
   costCorrections: CostCorrection[];
   priceHistory: PriceHistoryEntry[];

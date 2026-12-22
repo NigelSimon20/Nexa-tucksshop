@@ -7,7 +7,7 @@ import { Badge, Button, Card, Checkbox, Empty, ErrorText, Field, Input, Modal, P
 import { PayModal } from "@/components/PayModal";
 import { useShop } from "@/lib/data/store";
 import { currentRate, owedToSuppliers, supplierMethods } from "@/lib/data/selectors";
-import { dateTime, money, parseMoney } from "@/lib/format";
+import { dateTime, harareDate, money, parseMoney } from "@/lib/format";
 import type { Supplier } from "@/lib/types";
 import { qtyChars, roundQty } from "@/lib/domain/units";
 
@@ -152,7 +152,7 @@ function ReceiveModal({ preselect, onClose }: { preselect: string[]; onClose: ()
   const [lines, setLines] = useState(() =>
     preselect.map((id) => {
       const p = db.products.find((x) => x.id === id)!;
-      return { productId: id, qty: String(Math.max(1, p.reorderAt * 2 - p.stock)), cost: (p.avgCostMinor / 100).toFixed(2) };
+      return { productId: id, qty: String(Math.max(1, p.reorderAt * 2 - p.stock)), cost: (p.avgCostMinor / 100).toFixed(2), expiry: "" };
     }),
   );
   const [error, setError] = useErrorAbout([supplierId, invoiceRef, paid, methodId, reference, lines]);
@@ -161,7 +161,7 @@ function ReceiveModal({ preselect, onClose }: { preselect: string[]; onClose: ()
 
   const save = () =>
     void attempt(async () => {
-      const items = lines.map((l) => ({ productId: l.productId, qty: Number(l.qty) || 0, unitCostMinor: parseMoney(l.cost) }));
+      const items = lines.map((l) => ({ productId: l.productId, qty: Number(l.qty) || 0, unitCostMinor: parseMoney(l.cost), expiryDate: l.expiry || null }));
       if (items.some((i) => !i.productId || i.qty <= 0 || Number.isNaN(i.unitCostMinor))) throw new Error("Each line needs a product, a quantity and a cost");
       if (paid && method?.requiresReference && !reference.trim()) throw new Error(`Enter the ${method.name} reference`);
       await receiveStock({ supplierId, invoiceRef, items, paid, ...(paid ? { payment: { methodId, reference: reference.trim() || null } } : {}) });
@@ -186,14 +186,15 @@ function ReceiveModal({ preselect, onClose }: { preselect: string[]; onClose: ()
           </Field>
         </div>
         <div className="space-y-2">
-          <div className="grid grid-cols-[1fr_80px_100px_28px] gap-2 text-xs font-medium uppercase text-subtle">
+          <div className="grid grid-cols-[1fr_80px_100px_28px] gap-2 text-xs font-medium uppercase text-subtle sm:grid-cols-[1fr_80px_100px_150px_28px]">
             <span>Product</span>
             <span>Qty</span>
             <span>Unit cost</span>
+            <span className="hidden sm:block">Expires (optional)</span>
             <span />
           </div>
           {lines.map((l, i) => (
-            <div key={i} className="grid grid-cols-[1fr_80px_100px_28px] gap-2">
+            <div key={i} className="grid grid-cols-[1fr_80px_100px_28px] gap-2 sm:grid-cols-[1fr_80px_100px_150px_28px]">
               <Select aria-label={`Line ${i + 1} product`} value={l.productId} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, productId: e.target.value, cost: ((db.products.find((p) => p.id === e.target.value)?.avgCostMinor ?? 0) / 100).toFixed(2) } : x)))}>
                 <option value="">Choose…</option>
                 {db.products.map((p) => (
@@ -220,12 +221,20 @@ function ReceiveModal({ preselect, onClose }: { preselect: string[]; onClose: ()
                 )}
               </div>
               <Input aria-label={`Line ${i + 1} unit cost (USD)`} inputMode="decimal" value={l.cost} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, cost: e.target.value } : x)))} />
+              <Input
+                type="date"
+                aria-label={`Line ${i + 1} expiry date`}
+                className="order-last col-span-4 sm:order-none sm:col-span-1"
+                value={l.expiry}
+                min={harareDate()}
+                onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, expiry: e.target.value } : x)))}
+              />
               <button onClick={() => setLines(lines.filter((_, j) => j !== i))} className="text-subtle hover:text-red-600" aria-label="Remove line">
                 ✕
               </button>
             </div>
           ))}
-          <Button size="sm" variant="secondary" onClick={() => setLines([...lines, { productId: "", qty: "1", cost: "" }])}>
+          <Button size="sm" variant="secondary" onClick={() => setLines([...lines, { productId: "", qty: "1", cost: "", expiry: "" }])}>
             Add line
           </Button>
         </div>

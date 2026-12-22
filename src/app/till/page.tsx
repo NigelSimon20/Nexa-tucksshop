@@ -19,6 +19,7 @@ import { overDrawerLimit } from "@/lib/domain/owner";
 import { addDays, cn, dateTime, harareDate, money, parseMoney } from "@/lib/format";
 import type { Product, Sale } from "@/lib/types";
 import { bulkText, lineTotal, parseQty, qtyText, unitPrice } from "@/lib/domain/units";
+import { expiryText, sellFirst } from "@/lib/domain/expiry";
 
 export default function TillPage() {
   return (
@@ -366,13 +367,14 @@ function Till() {
           <div className="mt-3 grid flex-1 auto-rows-min grid-cols-3 gap-2 overflow-y-auto pb-24 sm:grid-cols-3 sm:gap-3 xl:grid-cols-4 lg:pb-0">
             {products.map((p) => {
               const q = qtyIn(p.id);
+              const first = sellFirst(db.expiring, p.id);
               const out = p.stock <= 0;
               return (
                 <button
                   key={p.id}
                   onClick={() => !out && add(p.id)}
                   disabled={out}
-                  aria-label={`${p.name}, ${money(p.priceMinor)}, ${out ? "out of stock" : `${p.stock} in stock`}${q ? `, ${q} in cart` : ""}`}
+                  aria-label={`${p.name}, ${money(p.priceMinor)}, ${out ? "out of stock" : `${p.stock} in stock`}${q ? `, ${q} in cart` : ""}${first ? `, sell first: ${qtyText(first.qty)} ${expiryText(first.daysLeft, first.expiryDate)}` : ""}`}
                   className={cn(
                     "relative flex h-20 flex-col justify-between rounded-xl border bg-surface p-2 text-left text-sm shadow-sm sm:h-28 sm:p-3 sm:text-base",
                     q ? "border-focus ring-1 ring-focus" : "border-line hover:border-line-strong",
@@ -380,6 +382,11 @@ function Till() {
                   )}
                 >
                   <span className={cn("line-clamp-2 pr-5 font-medium leading-tight sm:pr-6", out && "text-subtle")}>{p.name}</span>
+                  {first && !out && (
+                    <span className={cn("truncate text-xs font-semibold", first.daysLeft < 0 ? "text-red-700" : "text-amber-800")}>
+                      Sell first · {expiryText(first.daysLeft, first.expiryDate)}
+                    </span>
+                  )}
                   {q > 0 && <span className="absolute right-2 top-2 grid h-6 min-w-6 place-items-center rounded-full bg-brand-600 px-1.5 text-xs font-bold text-white">{qtyText(q)}</span>}
                   <span className="flex items-end justify-between">
                     <span className="font-bold tabular sm:text-lg">{money(p.priceMinor)}</span>

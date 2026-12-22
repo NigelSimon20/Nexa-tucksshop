@@ -415,7 +415,7 @@ function useStoreValue() {
           p: {
             supplier_id: input.supplierId, invoice_ref: input.invoiceRef, paid: input.paid,
             payment: input.payment ? { method_id: input.payment.methodId, reference: input.payment.reference } : null,
-            items: input.items.map((i) => ({ product_id: i.productId, qty: i.qty, unit_cost_minor: i.unitCostMinor })),
+            items: input.items.map((i) => ({ product_id: i.productId, qty: i.qty, unit_cost_minor: i.unitCostMinor, expiry_date: i.expiryDate || null })),
           },
         },
         ["products", "stock", "buying", "cash"],

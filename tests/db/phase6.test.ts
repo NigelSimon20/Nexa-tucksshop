@@ -111,3 +111,39 @@ describe("6.3 Units and packs", () => {
     await expect(call(s.owner, "save_product", { p: { name: "Bad", category: "", price_minor: 50, stock: 0, reorder_at: 0, pack_size: 6, bulk_price_minor: 60 } })).rejects.toThrow("between 0 and the single price");
   });
 });
+
+describe("6.4 Expiry dates", () => {
+  const plusDays = (ymd: string, n: number) => {
+    const d = new Date(`${ymd}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  };
+
+  it("lists batches still on the shelf that expire within 7 days, oldest stock sold first", async () => {
+    const s = await makeShop();
+    const milk = await addProduct(s, "QA Milk", 120, 90, 0);
+    const recv = (qty: number, expiry: string | null) =>
+      call(s.owner, "receive_stock", { p: { supplier_id: s.supplierId, items: [{ product_id: milk, qty, unit_cost_minor: 90, expiry_date: expiry }] } });
+    await recv(10, plusDays(s.today, 3)); // older batch, expires soon
+    await recv(10, plusDays(s.today, 20)); // newer batch
+    type Row = { name: string; qty: number; days_left: number };
+    const soon = async () => (await call<Row[]>(s.cashier, "expiring_soon", { p_days: 7 })).map((r) => ({ name: r.name, qty: Number(r.qty), days_left: r.days_left }));
+    expect(await soon()).toEqual([{ name: "QA Milk", qty: 10, days_left: 3 }]);
+
+    // Selling 6 takes them from the older batch: 4 of it are left on the shelf.
+    await call(s.cashier, "complete_sale", { p: saleInput([[milk, 6]], [{ method_id: s.method["cash-usd"]!, amount_minor: 720 }]) });
+    expect(await soon()).toEqual([{ name: "QA Milk", qty: 4, days_left: 3 }]);
+    // Once the older batch is sold through, nothing is expiring.
+    await call(s.cashier, "complete_sale", { p: saleInput([[milk, 4]], [{ method_id: s.method["cash-usd"]!, amount_minor: 480 }]) });
+    expect(await soon()).toEqual([]);
+    expect((await call<Row[]>(s.cashier, "expiring_soon", { p_days: 30 })).map((r) => Number(r.qty))).toEqual([10]);
+  });
+
+  it("refuses an expiry date that has passed", async () => {
+    const s = await makeShop();
+    const milk = await addProduct(s, "QA Milk", 120, 90, 0);
+    await expect(
+      call(s.owner, "receive_stock", { p: { supplier_id: s.supplierId, items: [{ product_id: milk, qty: 1, unit_cost_minor: 90, expiry_date: plusDays(s.today, -1) }] } }),
+    ).rejects.toThrow("QA Milk: that expiry date has already passed");
+  });
+});
