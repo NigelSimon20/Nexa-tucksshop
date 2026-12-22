@@ -198,10 +198,13 @@ async function loadShifts(sb: SupabaseClient): Promise<Pick<DB, "shifts">> {
   };
 }
 
-async function loadCash(sb: SupabaseClient): Promise<Pick<DB, "cashMovements">> {
+async function loadCash(sb: SupabaseClient): Promise<Pick<DB, "cashMovements" | "cashOnHand">> {
   // Managers get every movement; a cashier only those of their own shifts (RLS).
-  const rows = await all(sb, "cash_movements", "at");
+  const [rows, onHand] = await Promise.all([all(sb, "cash_movements", "at"), sb.rpc("cash_on_hand")]);
+  if (onHand.error) throw new Error(`cash_on_hand: ${onHand.error.message}`);
+  const h = onHand.data as { USD: number; ZWG: number } | null;
   return {
+    cashOnHand: h ? { USD: Number(h.USD), ZWG: Number(h.ZWG) } : null,
     cashMovements: rows.map((r) => ({
       id: s(r.id), at: s(r.at), shiftId: r.shift_id ? s(r.shift_id) : null, currency: toCurrency(r.currency), amountMinor: n(r.amount_minor),
       kind: s(r.kind) as DB["cashMovements"][number]["kind"], ref: s(r.ref), note: s(r.note),
@@ -273,7 +276,8 @@ export const EMPTY_DB: Omit<DB, "shop" | "settings"> = {
 
 /** Load the given topics (all of them by default). Returns only the parts that were loaded. */
 export async function loadTopics(sb: SupabaseClient, shopId: string, topics: Topic[] = ALL_TOPICS): Promise<Partial<DB>> {
-  const wanted = [...new Set(topics)];
+  // Cash on hand depends on the shifts too (floats and counts), so it is reloaded with them.
+  const wanted = [...new Set(topics.includes("shifts") ? [...topics, "cash" as Topic] : topics)];
   const parts = await Promise.all(wanted.map((t) => LOADERS[t](sb, shopId)));
   return Object.assign({}, ...parts);
 }

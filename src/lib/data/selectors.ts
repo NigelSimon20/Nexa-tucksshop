@@ -4,6 +4,8 @@
 import type { Currency, DB, PaymentDetails, Product, Sale, Shift } from "../types";
 import { addDays, harareDate, inRange, money } from "../format";
 
+const CURRENCIES: Currency[] = ["USD", "ZWG"];
+
 export type Range = { from: string; to: string };
 
 export function completedSales(db: DB, range: Range, cashierId?: string): Sale[] {
@@ -91,11 +93,29 @@ export function byMethod(sales: Sale[]) {
   return [...rows.values()].sort((a, b) => a.label.localeCompare(b.label));
 }
 
-/** Cash on hand per currency: the sum of every cash movement up to now. */
-export function cashOnHand(db: DB, at: string = new Date().toISOString()): Record<Currency, number> {
+/**
+ * Cash on hand per currency (RT-01), the same formula as the database's cash_on_hand():
+ * for each till (a cashier's drawer) the last counted amount, or the first shift's float when it
+ * has never been counted, plus the cash movements of its shifts since; plus the cash movements
+ * outside any shift. A later shift's float is counted cash carried over, so it isn't added again.
+ * Signed-in shops use the server's figure (db.cashOnHand); this is for demo mode and tests.
+ */
+export function cashOnHand(db: DB): Record<Currency, number> {
+  if (db.cashOnHand) return { ...db.cashOnHand };
   const out: Record<Currency, number> = { USD: 0, ZWG: 0 };
-  const until = Date.parse(at); // compare instants: the strings may carry different UTC offsets
-  for (const m of db.cashMovements) if (Date.parse(m.at) <= until) out[m.currency] += m.amountMinor;
+  const lastCount = new Map<string, Shift>();
+  for (const s of db.shifts)
+    if (s.countedAt && s.counted && (!lastCount.get(s.cashierId) || Date.parse(s.countedAt) > Date.parse(lastCount.get(s.cashierId)!.countedAt!))) lastCount.set(s.cashierId, s);
+  for (const s of lastCount.values()) for (const c of CURRENCIES) out[c] += s.counted![c];
+  const live = new Set<string>();
+  for (const s of db.shifts) {
+    if (s.countedAt) continue;
+    const lc = lastCount.get(s.cashierId);
+    if (lc && Date.parse(s.openedAt) <= Date.parse(lc.countedAt!)) continue;
+    live.add(s.id);
+    if (!lc) for (const c of CURRENCIES) out[c] += s.float[c];
+  }
+  for (const m of db.cashMovements) if (m.shiftId === null || live.has(m.shiftId)) out[m.currency] += m.amountMinor;
   return out;
 }
 

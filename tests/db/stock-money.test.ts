@@ -7,11 +7,11 @@ import { profitForPeriod } from "@/lib/domain/profit";
 import { cashOnHand, expectedDrawer } from "@/lib/data/selectors";
 import { EMPTY_DB, loadTopics } from "@/lib/data/remote";
 import type { DB } from "@/lib/types";
-import { addCustomer, addProduct, call, loadDb, makeShop, product, saleInput, type TestShop, stockTake } from "./helpers";
+import { addCash, addCustomer, addProduct, call, loadDb, makeShop, product, saleInput, type TestShop, stockTake } from "./helpers";
 
 let s: TestShop;
 beforeAll(async () => {
-  s = await makeShop();
+  s = await makeShop({ cash: true });
 });
 
 describe("weighted-average cost on goods received", () => {
@@ -188,7 +188,7 @@ describe("customers, suppliers, expenses, rate", () => {
   describe("BUG-05: supplier payments", () => {
     let shop: TestShop;
     beforeAll(async () => {
-      shop = await makeShop();
+      shop = await makeShop({ cash: true });
       await call(shop.owner, "set_rate", { p_rate: 30 });
     });
     const supplier = async (balance: number) => {
@@ -265,11 +265,12 @@ describe("customers, suppliers, expenses, rate", () => {
 
     it("cancelling a cash expense puts the cash back", async () => {
       const shop = await makeShop();
+      await addCash(shop, 2500);
       await call(shop.owner, "record_expense", { p: { date: shop.today, category: "Rent", description: "Rent", currency: "USD", amount_minor: 2000, method: "Cash (USD)" } });
-      expect(cashOnHand(await loadDb(shop)).USD).toBe(-2000);
+      expect(cashOnHand(await loadDb(shop)).USD).toBe(500);
       const { data: e } = await shop.admin.from("expenses").select("id").eq("shop_id", shop.shopId).single();
       await call(shop.owner, "void_expense", { p_id: e!.id, p_reason: "Entered twice" });
-      expect(cashOnHand(await loadDb(shop)).USD).toBe(0);
+      expect(cashOnHand(await loadDb(shop)).USD).toBe(2500);
     });
 
     it("a cashier's expected drawer includes the debt they collected on their shift", async () => {
@@ -295,7 +296,7 @@ describe("customers, suppliers, expenses, rate", () => {
     });
 
     it("a back-dated expense uses the rate in force on its date", async () => {
-      const shop = await makeShop();
+      const shop = await makeShop({ cash: true });
       const lastWeek = addDays(shop.today, -7);
       // The shop's history: 25.00 until yesterday, then today's 26.75 (from makeShop).
       await shop.admin.from("rates").insert({ shop_id: shop.shopId, rate: 25, set_by_name: "Chipo Moyo", at: `${addDays(shop.today, -10)}T08:00:00Z` });
@@ -324,12 +325,11 @@ describe("customers, suppliers, expenses, rate", () => {
     it("a back-dated cash expense takes the cash out on its own date, not today", async () => {
       const shop = await makeShop();
       const lastWeek = addDays(shop.today, -7);
+      await addCash(shop, 100);
       await expense(shop, lastWeek);
       const { data } = await shop.admin.from("cash_movements").select("at, amount_minor").eq("shop_id", shop.shopId).eq("kind", "expense");
       expect(data!.map((m) => ({ day: harareDate(m.at), amount: m.amount_minor }))).toEqual([{ day: lastWeek, amount: -100 }]);
-      const db = await loadDb(shop);
-      const before = cashOnHand(db, `${addDays(lastWeek, -1)}T12:00:00+02:00`).USD;
-      expect(cashOnHand(db, `${lastWeek}T23:59:59+02:00`).USD).toBe(before - 100);
+      expect(cashOnHand(await loadDb(shop)).USD).toBe(0);
     });
   });
 

@@ -6,7 +6,7 @@ import { staffEmail } from "@/lib/auth";
 import { profitForPeriod } from "@/lib/domain/profit";
 import { cashOnHand } from "@/lib/data/selectors";
 import { totp } from "../../e2e/helpers";
-import { PASSWORD, addProduct, call, loadDb, makeShop, saleInput, signedIn, type TestShop } from "./helpers";
+import { PASSWORD, addProduct, call, callOverride, loadDb, makeShop, saleInput, signedIn, type TestShop } from "./helpers";
 
 /** Add a manager to a test shop and sign them in. */
 async function addManager(s: TestShop) {
@@ -63,7 +63,8 @@ describe("BUG-09: shifts and blind cash-up", () => {
 
     expect(await shiftOf(s)).toMatchObject({ status: "closed", over_short_usd_minor: -50, difference_reason: "Gave too much change", approved_by: mgr.id });
     const db = await loadDb(s);
-    expect(cashOnHand(db).USD).toBe(500 - 300 - 50); // sale, change, short
+    // RT-01: after the count, cash on hand is what was counted (float 10.00 + sale 5.00 − change 3.00 − short 0.50).
+    expect(cashOnHand(db).USD).toBe(1150);
     const pl = profitForPeriod(db, { from: s.today, to: s.today });
     expect(pl.cashOverShort).toBe(-50);
     expect(pl.net).toBe(pl.summary.gross - 50);
@@ -129,7 +130,7 @@ describe("BUG-27: expense photos", () => {
   const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: "image/jpeg" });
 
   it("an owner uploads a receipt photo to <shop>/<expense>.jpg; cashiers and other shops can't read it", async () => {
-    const s = await makeShop();
+    const s = await makeShop({ cash: true });
     const other = await makeShop();
     const id = await call<string>(s.owner, "record_expense", { p: { date: s.today, category: "Rent", description: "Stall", currency: "USD", amount_minor: 1500, method: "Cash (USD)" } });
     await expect(call(s.owner, "attach_expense_photo", { p_id: id })).rejects.toThrow("did not upload");
@@ -284,7 +285,8 @@ describe("Returns: partial returns and refunds", () => {
     // 3 bread with a 0.30 discount: paid 2.70
     const sale = await call<{ id: string }>(s.owner, "complete_sale", { p: saleInput([[bread, 3]], [{ method_id: s.method["cash-usd"]!, amount_minor: 270 }], { discount_minor: 30 }) });
     await expect(call(s.cashier, "return_sale", { p: { sale_id: sale.id, lines: [{ line: 1, qty: 1 }], reason: "Stale", refund_method_id: s.method["cash-usd"] } })).rejects.toMatchObject({ code: "42501" });
-    await call(s.owner, "return_sale", { p: { sale_id: sale.id, lines: [{ line: 1, qty: 2 }], reason: "Stale", refund_method_id: s.method["cash-zwg"] } });
+    // The shop holds no ZiG cash, so the owner overrides the cash check (RT-02).
+    await callOverride(s.owner, "return_sale", { p: { sale_id: sale.id, lines: [{ line: 1, qty: 2 }], reason: "Stale", refund_method_id: s.method["cash-zwg"] } }, "Paid from the safe");
     await expect(call(s.owner, "return_sale", { p: { sale_id: sale.id, lines: [{ line: 1, qty: 2 }], reason: "Again", refund_method_id: s.method["cash-usd"] } })).rejects.toThrow("Only 1 of Bread");
 
     const db = await loadDb(s);

@@ -414,6 +414,8 @@ export interface DB {
   shifts: Shift[];
   movements: StockMovement[];
   cashMovements: CashMovement[];
+  /** RT-01: cash on hand worked out by the database (owners and managers); absent in demo mode. */
+  cashOnHand?: Record<Currency, number> | null;
   adjustments: StockAdjustment[];
   costCorrections: CostCorrection[];
   priceHistory: PriceHistoryEntry[];

@@ -212,10 +212,42 @@ async function flushOutbox() {
 
 // ---------- Calling the database ----------
 
+// ---------- RT-02: paying out more cash than the drawer holds ----------
+// The database refuses it (hint "cash_short"). An owner or manager is asked for a reason, and the
+// call is made again with the reason in the x-cash-override header; the database logs it.
+
+type OverrideAsk = (message: string) => Promise<string | null>;
+let askOverride: OverrideAsk | null = null;
+/** Registered by the CashOverrideDialog mounted in the root layout. */
+export function setCashOverrideHandler(fn: OverrideAsk | null) {
+  askOverride = fn;
+}
+
+/** Base64 of the UTF-8 text: headers must be ASCII. */
+export function headerText(s: string): string {
+  let bin = "";
+  for (const b of new TextEncoder().encode(s)) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+function canOverrideCash(): boolean {
+  const s = state.session;
+  const role = s?.kind === "shop" ? state.db?.users.find((u) => u.id === s.userId)?.role : undefined;
+  return role === "owner" || role === "manager";
+}
+
+async function callRpc(fn: string, args: Record<string, unknown>) {
+  const res = await getSupabase().rpc(fn, args);
+  if (res.error?.hint !== "cash_short" || !askOverride || !canOverrideCash()) return res;
+  const reason = await askOverride(res.error.message);
+  if (!reason) return res;
+  return getSupabase().rpc(fn, args).setHeader("x-cash-override", headerText(reason));
+}
+
 async function rpc<T = void>(fn: string, args: Record<string, unknown>, topics: Topic[]): Promise<T> {
   let res;
   try {
-    res = await getSupabase().rpc(fn, args);
+    res = await callRpc(fn, args);
   } catch (e) {
     throw toUserError(e);
   }
@@ -291,7 +323,7 @@ function useStoreValue() {
         allow_credit: input.allowCredit,
       };
       try {
-        const { data, error } = await getSupabase().rpc("complete_sale", { p: payload });
+        const { data, error } = await callRpc("complete_sale", { p: payload });
         if (error) throw error;
         void reload(["sales", "products", "customers", "notifications", "cash"]);
         return saleFromJson(data as Record<string, unknown>);

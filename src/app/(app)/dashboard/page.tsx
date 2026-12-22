@@ -80,7 +80,7 @@ export default function DashboardPage() {
         <StatCard label="Stock value (cost)" value={money(stockValue(db))} />
         <StatCard label="Customers owe you" value={money(owedByCustomers(db))} />
         <StatCard label="You owe suppliers" value={money(owedToSuppliers(db))} />
-        <StatCard label="Cash on hand (recorded)" value={`${money(cash.USD)} + ${money(cash.ZWG, "ZWG")}`} sub="All cash recorded in, minus cash out, per currency" />
+        <StatCard label="Cash on hand (recorded)" value={`${money(cash.USD)} + ${money(cash.ZWG, "ZWG")}`} sub="Each till's last count (or float), plus every cash movement since" />
       </div>
 
       <div className="flex justify-end">

@@ -10,7 +10,7 @@ let b: TestShop;
 let bread: string;
 
 beforeAll(async () => {
-  [a, b] = await Promise.all([makeShop(), makeShop()]);
+  [a, b] = await Promise.all([makeShop({ cash: true }), makeShop()]);
   bread = await addProduct(a, "Bread", 110, 80, 100);
   await call(a.cashier, "complete_sale", { p: saleInput([[bread, 1]], [{ method_id: a.method["cash-usd"]!, amount_minor: 110 }]) });
   await call(a.owner, "record_expense", { p: { date: a.today, category: "Rent", description: "Rent", currency: "USD", amount_minor: 2000, method: "Cash (USD)" } });

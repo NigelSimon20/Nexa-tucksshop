@@ -68,7 +68,7 @@ export default function CashPage() {
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {manager && (
           <>
-            <StatCard label="Cash on hand (USD)" value={money(cash.USD)} sub="Every cash movement: sales, change, debts collected, expenses, suppliers paid" />
+            <StatCard label="Cash on hand (USD)" value={money(cash.USD)} sub="Each till's last count (or float), plus every cash movement since" />
             <StatCard label="Cash on hand (ZiG)" value={money(cash.ZWG, "ZWG")} />
           </>
         )}

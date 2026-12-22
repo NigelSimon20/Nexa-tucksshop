@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import { Suspense } from "react";
 import { StoreProvider } from "@/lib/data/store";
+import { CashOverrideDialog } from "@/components/CashOverrideDialog";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
@@ -19,6 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="font-sans antialiased">
         <StoreProvider>
           <Suspense>{children}</Suspense>
+          <CashOverrideDialog />
         </StoreProvider>
       </body>
     </html>

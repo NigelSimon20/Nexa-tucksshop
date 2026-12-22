@@ -62,9 +62,10 @@ afterAll(async () => {
 /**
  * A fresh shop at rate 26.75 with an owner, a cashier and a supplier. Deleted after the file's tests.
  * New shops require an open shift to sell (BUG-09); most tests are about something else, so this
- * turns that off unless `requireShift` is asked for.
+ * turns that off unless `requireShift` is asked for. With `cash`, the shop starts with US$1,000 and
+ * ZiG10,000 outside any shift.
  */
-export async function makeShop(opts: { requireShift?: boolean } = {}): Promise<TestShop> {
+export async function makeShop(opts: { requireShift?: boolean; cash?: boolean } = {}): Promise<TestShop> {
   const admin = adminClient();
   const code = `t-${crypto.randomUUID().slice(0, 8)}`;
   shops.push(code);
@@ -78,6 +79,12 @@ export async function makeShop(opts: { requireShift?: boolean } = {}): Promise<T
   }
   const { data: c } = await admin.auth.admin.createUser({ email: staffEmail(code, "cashier"), password: PASSWORD, email_confirm: true });
   await admin.from("memberships").insert({ shop_id: shopId, user_id: c.user!.id, full_name: "Tatenda Chikwanha", login: "cashier", role: "cashier" });
+  // RT-02: cash can't be paid out that the shop doesn't have. Tests about something else start with some.
+  if (opts.cash)
+    await admin.from("cash_movements").insert([
+      { shop_id: shopId, currency: "USD", amount_minor: 100000, kind: "float", ref: "Opening cash" },
+      { shop_id: shopId, currency: "ZWG", amount_minor: 1000000, kind: "float", ref: "Opening cash" },
+    ]);
   const { data: methods } = await admin.from("payment_methods").select("id, code").eq("shop_id", shopId);
   const { data: sup } = await admin.from("suppliers").insert({ shop_id: shopId, name: "Gift's Wholesale" }).select("id").single();
   return {
@@ -140,6 +147,19 @@ export async function call<T = unknown>(c: SupabaseClient, fn: string, args: Rec
   const { data, error } = await c.rpc(fn, args);
   if (error) throw Object.assign(new Error(error.message), { code: error.code });
   return data as T;
+}
+
+/** RT-02: call an RPC as an owner or manager overriding a cash shortage, with a reason. */
+export async function callOverride<T = unknown>(c: SupabaseClient, fn: string, args: Record<string, unknown>, reason: string): Promise<T> {
+  const { data, error } = await c.rpc(fn, args).setHeader("x-cash-override", Buffer.from(reason, "utf8").toString("base64"));
+  if (error) throw Object.assign(new Error(error.message), { code: error.code, hint: error.hint });
+  return data as T;
+}
+
+/** Put US$ cash in the shop with a cash sale of a throwaway product (no shift). */
+export async function addCash(s: TestShop, amountMinor: number) {
+  const id = await addProduct(s, `Cash in ${crypto.randomUUID().slice(0, 4)}`, amountMinor, 0, 1);
+  await call(s.owner, "complete_sale", { p: saleInput([[id, 1]], [{ method_id: s.method["cash-usd"]!, amount_minor: amountMinor }]) });
 }
 
 export async function product(s: TestShop, id: string) {

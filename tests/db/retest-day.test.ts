@@ -11,7 +11,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { profitForPeriod } from "@/lib/domain/profit";
 import { cashOnHand, expectedDrawer } from "@/lib/data/selectors";
 import type { Currency, DB, Shift } from "@/lib/types";
-import { addCustomer, addProduct, call, loadDb, makeShop, saleInput, stockTake, type TestShop } from "./helpers";
+import { addCustomer, addProduct, call, callOverride, loadDb, makeShop, saleInput, stockTake, type TestShop } from "./helpers";
 
 type Sale = { id: string };
 
@@ -111,13 +111,20 @@ describe("Phase 0: cash on hand follows the drawer (RT-01)", () => {
     expect(expectedDrawer(db, shift)).toEqual(fromDb);
   });
 
-  // RT-01: the cards leave out the float while a shift is open. Fixed in Phase 1.
-  it.fails("while a shift is open, the Cash on hand cards equal the shift's Expected", async () => {
+  // RT-01: the cards left out the float, and missed movements stamped after the device's clock.
+  it("while a shift is open, the Cash on hand cards equal the shift's Expected", async () => {
     const shift = await openShift(s);
-    expect(cashOnHand(await loadDb(s))).toEqual(await dbExpected(s, shift.id));
+    const db = await loadDb(s);
+    const want = await dbExpected(s, shift.id);
+    expect(db.cashOnHand).toEqual(want); // the database's cash_on_hand()
+    expect(cashOnHand({ ...db, cashOnHand: undefined })).toEqual(want); // the same formula in the browser (demo mode)
   });
 
-  it.fails("after the count, and through the next shift, the cards keep following every cash movement", async () => {
+  it("a cashier gets no shop-wide cash figure", async () => {
+    expect((await s.cashier.rpc("cash_on_hand")).data).toBeNull();
+  });
+
+  it("after the count, and through the next shift, the cards keep following every cash movement", async () => {
     const first = await openShift(s);
     const counted = await dbExpected(s, first.id);
     await call(s.cashier, "close_shift", { p: { shift_id: first.id, counted_usd: counted.USD, counted_zwg: counted.ZWG } });
@@ -127,6 +134,60 @@ describe("Phase 0: cash on hand follows the drawer (RT-01)", () => {
     await call(s.cashier, "open_shift", { p_float_usd: counted.USD, p_float_zwg: counted.ZWG });
     await call(s.cashier, "complete_sale", { p: saleInput([[bread, 1]], [{ method_id: s.method["cash-zwg"]!, amount_minor: 5000 }], { change_currency: "ZWG" }) }); // ZiG50 paid, ZiG25 change
     const second = await openShift(s);
-    expect(cashOnHand(await loadDb(s))).toEqual(await dbExpected(s, second.id));
+    const db = await loadDb(s);
+    expect(cashOnHand(db)).toEqual(await dbExpected(s, second.id));
+    expect(cashOnHand({ ...db, cashOnHand: undefined })).toEqual(cashOnHand(db));
+  });
+});
+
+describe("RT-02: cash can't be paid out that the drawer doesn't have", () => {
+  let s: TestShop;
+  const zigExpense = { date: "", category: "Rent", description: "Rent", currency: "ZWG", amount_minor: 30000, method: "Cash (ZiG)" };
+
+  beforeAll(async () => {
+    s = await makeShop({ requireShift: true });
+    zigExpense.date = s.today;
+    await call(s.owner, "open_shift", { p_float_usd: 1000, p_float_zwg: 1500 });
+  });
+
+  it("refuses a ZiG300 cash expense when the drawer has ZiG15", async () => {
+    await expect(call(s.owner, "record_expense", { p: zigExpense })).rejects.toThrow("Only ZiG15.00 cash recorded in the drawer");
+    const { count } = await s.admin.from("expenses").select("id", { count: "exact", head: true }).eq("shop_id", s.shopId);
+    expect(count).toBe(0);
+  });
+
+  it("refuses a cash drop, petty cash and a cash refund beyond the drawer", async () => {
+    await expect(call(s.owner, "cash_drawer", { p: { kind: "drop", currency: "USD", amount_minor: 1001, note: "To safe" } })).rejects.toThrow("Only US$10.00 cash recorded in the drawer");
+    await expect(call(s.owner, "cash_drawer", { p: { kind: "petty_cash", currency: "ZWG", amount_minor: 1501, note: "Bread" } })).rejects.toThrow("Only ZiG15.00");
+    const bread = await addProduct(s, "Bread", 100, 75, 10);
+    const sale = await call<{ id: string }>(s.owner, "complete_sale", { p: saleInput([[bread, 1]], [{ method_id: s.method["eco-usd"]!, amount_minor: 100, reference: "MP1234567" }]) });
+    await call(s.owner, "set_rate", { p_rate: 25 });
+    await call(s.owner, "cash_drawer", { p: { kind: "drop", currency: "ZWG", amount_minor: 1500, note: "To safe" } });
+    await expect(call(s.owner, "return_sale", { p: { sale_id: sale.id, lines: [{ line: 1, qty: 1 }], reason: "Stale", refund_method_id: s.method["cash-zwg"] } })).rejects.toThrow("Only ZiG0.00");
+  });
+
+  it("refuses change in a currency the drawer doesn't hold", async () => {
+    const p = await addProduct(s, "Sweets", 100, 50, 10);
+    await expect(call(s.owner, "complete_sale", { p: saleInput([[p, 1]], [{ method_id: s.method["cash-usd"]!, amount_minor: 500 }], { change_currency: "ZWG" }) })).rejects.toThrow("Only ZiG0.00");
+  });
+
+  it("a cashier can't override", async () => {
+    await call(s.cashier, "open_shift", { p_float_usd: 0, p_float_zwg: 0 });
+    await expect(callOverride(s.cashier, "cash_drawer", { p: { kind: "drop", currency: "USD", amount_minor: 100, note: "To safe" } }, "Because")).rejects.toMatchObject({ code: "42501" });
+  });
+
+  it("an owner can override with a reason, which is written to the audit log", async () => {
+    await expect(callOverride(s.owner, "record_expense", { p: zigExpense }, "")).rejects.toThrow("Only ZiG0.00");
+    await callOverride(s.owner, "record_expense", { p: zigExpense }, "Paid from my own pocket – ZiG");
+    const { data } = await s.admin.from("audit_log").select("user_id, before, after").eq("shop_id", s.shopId).eq("action", "cash.override");
+    expect(data).toHaveLength(1);
+    expect(data![0]).toMatchObject({ user_id: s.ownerId, before: { in_drawer: 0, currency: "ZWG" }, after: { amount_minor: -30000, kind: "expense", reason: "Paid from my own pocket – ZiG" } });
+  });
+
+  it("no shift has a negative Expected without an override", async () => {
+    const { data } = await s.admin.from("shifts").select("id").eq("shop_id", s.shopId);
+    const expected = await Promise.all(data!.map((x) => dbExpected(s, x.id)));
+    // Only the overridden expense took the owner's ZiG below zero.
+    expect(expected.filter((e) => e.USD < 0 || e.ZWG < 0)).toEqual([{ USD: 1000, ZWG: -30000 }]);
   });
 });
