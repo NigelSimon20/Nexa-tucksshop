@@ -377,6 +377,10 @@ function useStoreValue() {
             // cost corrections change the cost; adjustments, stock takes and sales change the stock.
             ...(p.id ? {} : { avg_cost_minor: p.avgCostMinor, stock: p.stock, sku: opts.sku || null, opening_ref: opts.openingRef ?? null }),
             reorder_at: p.reorderAt, unit: p.unit, favourite: p.favourite, active: p.active,
+            // Phase 6.3: sent only when the form knows them, so an older screen never clears them.
+            ...(p.decimalQty !== undefined ? { decimal_qty: p.decimalQty } : {}),
+            ...(p.packSize !== undefined ? { pack_size: p.packSize } : {}),
+            ...(p.bulkPriceMinor !== undefined ? { bulk_price_minor: p.bulkPriceMinor } : {}),
           },
         },
         opts.reload === false ? [] : ["products", "stock"],

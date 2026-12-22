@@ -5,6 +5,7 @@
 
 import type { Currency, DB, Product, Sale, SalePayment, User } from "../types";
 import { convert } from "../format";
+import { lineTotal, unitPrice } from "./units";
 
 export class UserError extends Error {}
 
@@ -64,9 +65,9 @@ export function completeSale(d: DB, ctx: Ctx, input: CompleteSaleInput): Sale {
   const items = input.lines.map((l) => {
     const p = d.products.find((x) => x.id === l.productId);
     if (!p) throw new UserError("A product in the cart no longer exists");
-    return { productId: p.id, name: p.name, qty: l.qty, unitPriceMinor: p.priceMinor, unitCostMinor: p.avgCostMinor };
+    return { productId: p.id, name: p.name, qty: l.qty, unitPriceMinor: unitPrice(p, l.qty), unitCostMinor: p.avgCostMinor };
   });
-  const subtotal = items.reduce((s, i) => s + i.qty * i.unitPriceMinor, 0);
+  const subtotal = items.reduce((s, i) => s + lineTotal(i.qty, i.unitPriceMinor), 0);
   const total = subtotal - input.discountMinor;
   if (total < 0) throw new UserError("Discount is larger than the sale");
 

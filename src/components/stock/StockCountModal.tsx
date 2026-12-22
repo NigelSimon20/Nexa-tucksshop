@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button, ErrorText, Input, Modal, attempt, useErrorAbout } from "../ui";
 import { useShop } from "@/lib/data/store";
+import { qtyChars, roundQty } from "@/lib/domain/units";
 
 /**
  * Count the shelves (BUG-25). `blind` hides the system quantities, for cashiers. Saving submits the
@@ -26,7 +27,7 @@ export function StockCountModal({ blind, onClose }: { blind: boolean; onClose: (
       <div className="max-h-[55vh] divide-y divide-line overflow-y-auto">
         {shown.map((p) => {
           const v = counts[p.id] ?? "";
-          const diff = blind || v.trim() === "" ? null : (Number(v) || 0) - p.stock;
+          const diff = blind || v.trim() === "" ? null : roundQty((Number(v) || 0) - p.stock);
           return (
             <div key={p.id} className="flex items-center justify-between gap-3 py-2">
               <span className="flex-1">
@@ -34,7 +35,7 @@ export function StockCountModal({ blind, onClose }: { blind: boolean; onClose: (
                 {!blind && <span className="text-sm text-subtle"> · system {p.stock}</span>}
               </span>
               {diff !== null && diff !== 0 && <span className={`text-sm tabular ${diff < 0 ? "text-red-600" : "text-emerald-700"}`}>{diff > 0 ? `+${diff}` : diff}</span>}
-              <Input inputMode="numeric" value={v} onChange={(e) => setCounts({ ...counts, [p.id]: e.target.value.replace(/\D/g, "") })} className="w-24 text-right" aria-label={`${p.name} counted`} />
+              <Input inputMode={p.decimalQty ? "decimal" : "numeric"} value={v} onChange={(e) => setCounts({ ...counts, [p.id]: qtyChars(e.target.value, p.decimalQty) })} className="w-24 text-right" aria-label={`${p.name} counted`} />
             </div>
           );
         })}

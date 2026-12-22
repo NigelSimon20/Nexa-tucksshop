@@ -10,6 +10,7 @@ import { stockStatus, userName } from "@/lib/data/selectors";
 import { downloadCsv, parseCsv, unguardCell } from "@/lib/csv";
 import { dateTime, money, parseMoney } from "@/lib/format";
 import type { Product } from "@/lib/types";
+import { parseQty, qtyText } from "@/lib/domain/units";
 
 export default function ProductsPage() {
   const { db, saveProduct, toggleFavourite, refresh } = useShop();
@@ -185,7 +186,7 @@ export default function ProductsPage() {
                 <Td className="tabular">{p.priceMinor ? (((p.priceMinor - p.avgCostMinor) / p.priceMinor) * 100).toFixed(1) : "0.0"}%</Td>
                 <Td>
                   <span className="mr-2 tabular">
-                    {p.stock} {p.unit}
+                    {qtyText(p.stock)} {p.unit}
                   </span>
                   <StockBadge stock={p.stock} reorderAt={p.reorderAt} />
                 </Td>
@@ -215,6 +216,9 @@ function ProductForm({ product, categories, onClose, onSave }: { product: Produc
     reorderAt: String(product?.reorderAt ?? 5),
     openingStock: "0",
     unit: product?.unit ?? "pcs",
+    decimalQty: product?.decimalQty ?? false,
+    packSize: product?.packSize ? String(product.packSize) : "",
+    bulkPrice: product?.bulkPriceMinor != null ? (product.bulkPriceMinor / 100).toFixed(2) : "",
     favourite: product?.favourite ?? false,
     active: product?.active ?? true,
   });
@@ -236,6 +240,13 @@ function ProductForm({ product, categories, onClose, onSave }: { product: Produc
     const costMinor = f.cost ? parseMoney(f.cost) : 0;
     if (Number.isNaN(priceMinor) || Number.isNaN(costMinor)) return setError("Prices must be numbers like 1 or 1.50");
     if (lossWarning && !belowCostOk) return setError(`${lossWarning}. Tick the box to confirm you want to sell at a loss.`);
+    const reorderAt = f.reorderAt.trim() ? parseQty(f.reorderAt, f.decimalQty) : 0;
+    const openingStock = f.openingStock.trim() ? parseQty(f.openingStock, f.decimalQty) : 0;
+    if (Number.isNaN(reorderAt) || Number.isNaN(openingStock)) return setError(f.decimalQty ? "Quantities are numbers like 2 or 0.75" : "Quantities are whole numbers (tick Sold by weight or length for decimals)");
+    const packSize = f.packSize.trim() ? Number(f.packSize) : null;
+    if (packSize !== null && (!Number.isInteger(packSize) || packSize < 2)) return setError("A pack holds at least 2");
+    const bulkPriceMinor = f.bulkPrice.trim() ? parseMoney(f.bulkPrice) : null;
+    if (Number.isNaN(bulkPriceMinor)) return setError("Prices must be numbers like 1 or 1.50");
     void attempt(
       () =>
         onSave({
@@ -245,9 +256,12 @@ function ProductForm({ product, categories, onClose, onSave }: { product: Produc
           priceMinor,
           avgCostMinor: costMinor,
           barcode: f.barcode.trim(),
-          reorderAt: Number(f.reorderAt) || 0,
-          stock: product ? product.stock : Number(f.openingStock) || 0,
-          unit: f.unit,
+          reorderAt,
+          stock: product ? product.stock : openingStock,
+          unit: f.unit.trim() || "pcs",
+          decimalQty: f.decimalQty,
+          packSize,
+          bulkPriceMinor,
           favourite: f.favourite,
           active: f.active,
         }),
@@ -300,7 +314,7 @@ function ProductForm({ product, categories, onClose, onSave }: { product: Produc
             </Field>
           )}
           <Field label="Reorder when at">
-            <Input inputMode="numeric" value={f.reorderAt} onChange={(e) => setF({ ...f, reorderAt: e.target.value })} />
+            <Input inputMode={f.decimalQty ? "decimal" : "numeric"} value={f.reorderAt} onChange={(e) => setF({ ...f, reorderAt: e.target.value })} />
           </Field>
         </div>
         {lossWarning && (
@@ -311,9 +325,28 @@ function ProductForm({ product, categories, onClose, onSave }: { product: Produc
             </div>
           </div>
         )}
+        <div className="grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-3">
+          <div className="sm:col-span-3">
+            <Checkbox
+              label="Sold by weight or length"
+              hint="Sell, receive and count in decimals, e.g. 0.75 kg. Leave off for things sold one by one."
+              checked={f.decimalQty}
+              onChange={(v) => setF({ ...f, decimalQty: v, unit: v && f.unit === "pcs" ? "kg" : !v && f.unit === "kg" ? "pcs" : f.unit })}
+            />
+          </div>
+          <Field label="Unit" hint="e.g. pcs, kg, m, litre">
+            <Input value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} />
+          </Field>
+          <Field label="Pack size (optional)" hint="e.g. 24 in a case">
+            <Input inputMode="numeric" value={f.packSize} onChange={(e) => setF({ ...f, packSize: e.target.value.replace(/\D/g, "") })} />
+          </Field>
+          <Field label="Bulk price each (USD)" hint="From the pack size up; empty = none">
+            <Input inputMode="decimal" value={f.bulkPrice} onChange={(e) => setF({ ...f, bulkPrice: e.target.value })} disabled={!f.packSize} />
+          </Field>
+        </div>
         {!product && (
           <Field label="Opening stock" hint="How many you have on the shelf now">
-            <Input inputMode="numeric" value={f.openingStock} onChange={(e) => setF({ ...f, openingStock: e.target.value })} className="w-40" />
+            <Input inputMode={f.decimalQty ? "decimal" : "numeric"} value={f.openingStock} onChange={(e) => setF({ ...f, openingStock: e.target.value })} className="w-40" />
           </Field>
         )}
         {product && <PriceHistory productId={product.id} />}

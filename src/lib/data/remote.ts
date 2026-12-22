@@ -74,6 +74,7 @@ async function loadProducts(sb: SupabaseClient): Promise<Pick<DB, "products" | "
     id: s(p.id), sku: s(p.sku), barcode: s(p.barcode), name: s(p.name), category: s(p.category), priceMinor: n(p.price_minor),
     avgCostMinor: n(p.avg_cost_minor), // null for cashiers → 0
     stock: n(p.stock), reorderAt: n(p.reorder_at), unit: s(p.unit), favourite: Boolean(p.favourite), active: Boolean(p.active),
+    decimalQty: Boolean(p.decimal_qty), packSize: p.pack_size == null ? null : n(p.pack_size), bulkPriceMinor: p.bulk_price_minor == null ? null : n(p.bulk_price_minor),
   }));
   return { products, categories: [...new Set(products.map((p) => p.category))].sort() };
 }

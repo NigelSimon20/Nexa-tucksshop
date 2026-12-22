@@ -17,7 +17,8 @@ import { scanLookup } from "@/lib/domain/actions";
 import { cashOnHand, completedSales, expectedDrawer, productStats } from "@/lib/data/selectors";
 import { overDrawerLimit } from "@/lib/domain/owner";
 import { addDays, cn, dateTime, harareDate, money, parseMoney } from "@/lib/format";
-import type { Sale } from "@/lib/types";
+import type { Product, Sale } from "@/lib/types";
+import { bulkText, lineTotal, parseQty, qtyText, unitPrice } from "@/lib/domain/units";
 
 export default function TillPage() {
   return (
@@ -52,6 +53,7 @@ function Till() {
   };
   const [showShift, setShowShift] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
+  const [weighing, setWeighing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [online, setOnline] = useState(true);
   const search = useRef<HTMLInputElement>(null);
@@ -101,16 +103,18 @@ function Till() {
     setError(null);
     const p = db.products.find((x) => x.id === id)!;
     if (qty > p.stock) {
-      setError(`Only ${p.stock} ${p.name} in stock`);
+      setError(`Only ${qtyText(p.stock, p.unit)} ${p.name} in stock`);
       qty = p.stock;
     }
     setCart((c) => (qty <= 0 ? c.filter((l) => l.productId !== id) : c.some((l) => l.productId === id) ? c.map((l) => (l.productId === id ? { ...l, qty } : l)) : [...c, { productId: id, qty }]));
   };
-  const add = (id: string) => setQty(id, qtyIn(id) + 1);
+  // Phase 6.3: a product sold by weight or length asks how much; others add one.
+  const add = (id: string) => (db.products.find((p) => p.id === id)?.decimalQty ? setWeighing(id) : setQty(id, qtyIn(id) + 1));
 
   const lines = cart.map((l) => ({ ...l, product: db.products.find((p) => p.id === l.productId)! }));
-  const itemCount = cart.reduce((s, l) => s + l.qty, 0);
-  const subtotal = lines.reduce((s, l) => s + l.qty * l.product.priceMinor, 0);
+  // A weighed line counts as one item.
+  const itemCount = cart.reduce((s, l) => s + (Number.isInteger(l.qty) ? l.qty : 1), 0);
+  const subtotal = lines.reduce((s, l) => s + lineTotal(l.qty, unitPrice(l.product, l.qty)), 0);
   const discountMinor = discount ? parseMoney(discount) : 0;
   const discountBad = Number.isNaN(discountMinor) || discountMinor > subtotal || (!can(me.role, "manage") && subtotal > 0 && (discountMinor / subtotal) * 100 > db.settings.maxDiscountPct);
   const total = subtotal - (discountBad ? 0 : discountMinor);
@@ -170,25 +174,22 @@ function Till() {
           <div key={l.productId} className="px-4 py-3">
             <div className="flex justify-between font-medium">
               <span>{l.product.name}</span>
-              <span className="tabular">{money(l.qty * l.product.priceMinor)}</span>
+              <span className="tabular">{money(lineTotal(l.qty, unitPrice(l.product, l.qty)))}</span>
             </div>
             <div className="mt-2 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <button className="h-10 w-10 rounded-lg border border-line-strong text-lg font-bold" onClick={() => setQty(l.productId, l.qty - 1)} aria-label={`One less ${l.product.name}`}>
                   −
                 </button>
-                <input
-                  className="h-10 w-14 rounded-lg border border-line-strong text-center tabular"
-                  inputMode="numeric"
-                  value={l.qty}
-                  onChange={(e) => setQty(l.productId, Number(e.target.value.replace(/\D/g, "")) || 0)}
-                  aria-label={`${l.product.name} quantity`}
-                />
+                <QtyInput value={l.qty} decimal={Boolean(l.product.decimalQty)} onChange={(v) => setQty(l.productId, v)} label={`${l.product.name} quantity`} />
                 <button className="h-10 w-10 rounded-lg border border-line-strong text-lg font-bold" onClick={() => setQty(l.productId, l.qty + 1)} aria-label={`One more ${l.product.name}`}>
                   +
                 </button>
               </div>
-              <span className="text-sm text-subtle">{money(l.product.priceMinor)} each</span>
+              <span className="text-right text-sm text-subtle">
+                {money(unitPrice(l.product, l.qty))} {l.product.decimalQty ? `per ${l.product.unit}` : "each"}
+                {bulkText(l.product, money) && unitPrice(l.product, l.qty) === l.product.priceMinor && <span className="block text-xs">{bulkText(l.product, money)}</span>}
+              </span>
             </div>
           </div>
         ))}
@@ -379,10 +380,10 @@ function Till() {
                   )}
                 >
                   <span className={cn("line-clamp-2 pr-5 font-medium leading-tight sm:pr-6", out && "text-subtle")}>{p.name}</span>
-                  {q > 0 && <span className="absolute right-2 top-2 grid h-6 min-w-6 place-items-center rounded-full bg-brand-600 px-1.5 text-xs font-bold text-white">{q}</span>}
+                  {q > 0 && <span className="absolute right-2 top-2 grid h-6 min-w-6 place-items-center rounded-full bg-brand-600 px-1.5 text-xs font-bold text-white">{qtyText(q)}</span>}
                   <span className="flex items-end justify-between">
                     <span className="font-bold tabular sm:text-lg">{money(p.priceMinor)}</span>
-                    <span className={cn("text-sm", out ? "text-red-600" : "text-subtle")}>{out ? "Out" : p.stock}</span>
+                    <span className={cn("text-sm", out ? "text-red-600" : "text-subtle")}>{out ? "Out" : qtyText(p.stock, p.decimalQty ? p.unit : undefined)}</span>
                   </span>
                 </button>
               );
@@ -465,6 +466,18 @@ function Till() {
         </Modal>
       )}
 
+      {weighing && (
+        <WeighModal
+          product={db.products.find((p) => p.id === weighing)!}
+          current={qtyIn(weighing)}
+          onClose={() => setWeighing(null)}
+          onDone={(v) => {
+            setQty(weighing, v);
+            setWeighing(null);
+          }}
+        />
+      )}
+
       <Modal open={pickCustomer} onClose={() => setPickCustomer(false)} title="Choose customer">
         <ul className="divide-y divide-line">
           {db.customers.map((c) => {
@@ -543,5 +556,69 @@ function Till() {
         />
       )}
     </div>
+  );
+}
+
+/** A cart quantity box: whole numbers, or up to three decimals for products sold by weight or length. */
+function QtyInput({ value, decimal, onChange, label }: { value: number; decimal: boolean; onChange: (v: number) => void; label: string }) {
+  const [text, setText] = useState(qtyText(value));
+  const [seen, setSeen] = useState(value);
+  if (value !== seen) {
+    // Changed from outside (the + and − buttons): show it.
+    setSeen(value);
+    setText(qtyText(value));
+  }
+  return (
+    <input
+      className={cn("h-10 rounded-lg border border-line-strong text-center tabular", decimal ? "w-20" : "w-14")}
+      inputMode={decimal ? "decimal" : "numeric"}
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value);
+        const v = e.target.value.trim() === "" ? 0 : parseQty(e.target.value, decimal);
+        if (!Number.isNaN(v)) {
+          setSeen(v);
+          onChange(v);
+        }
+      }}
+      aria-label={label}
+    />
+  );
+}
+
+/** Phase 6.3: how much of a product sold by weight or length. */
+function WeighModal({ product, current, onClose, onDone }: { product: Product; current: number; onClose: () => void; onDone: (qty: number) => void }) {
+  const [text, setText] = useState(current ? qtyText(current) : "");
+  const qty = parseQty(text, true);
+  const ok = !Number.isNaN(qty) && qty > 0;
+  return (
+    <Modal open onClose={onClose} title={`How much ${product.name}?`}>
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ok) onDone(qty);
+        }}
+      >
+        <div className="flex items-center gap-2">
+          <Input autoFocus inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} aria-label={`Quantity in ${product.unit}`} className="w-32 text-right text-lg" />
+          <span className="text-lg">{product.unit}</span>
+          <span className="ml-auto text-lg font-bold tabular">{ok ? money(lineTotal(qty, unitPrice(product, qty))) : ""}</span>
+        </div>
+        <div className="flex gap-2">
+          {[0.25, 0.5, 1, 2].map((q) => (
+            <Button key={q} type="button" variant="secondary" onClick={() => setText(String(q))}>
+              {q} {product.unit}
+            </Button>
+          ))}
+        </div>
+        <p className="text-sm text-muted">
+          {money(product.priceMinor)} per {product.unit}. Up to three decimals, e.g. 0.75.
+        </p>
+        <Button type="submit" size="lg" className="w-full" disabled={!ok}>
+          Add to sale
+        </Button>
+      </form>
+    </Modal>
   );
 }

@@ -1,6 +1,7 @@
 import type { DB, Sale } from "@/lib/types";
 import { dateLong, money } from "@/lib/format";
 import { userName } from "@/lib/data/selectors";
+import { lineTotal, qtyText } from "@/lib/domain/units";
 
 function Row({ l, r, bold }: { l: string; r: string; bold?: boolean }) {
   return (
@@ -40,7 +41,7 @@ export function Receipt({ db, sale }: { db: DB; sale: Sale }) {
       {sale.items.map((i) => (
         <div key={i.productId}>
           <div>{i.name}</div>
-          <Row l={`${i.qty} × ${money(i.unitPriceMinor)}`} r={money(i.qty * i.unitPriceMinor)} />
+          <Row l={`${qtyText(i.qty)} × ${money(i.unitPriceMinor)}`} r={money(lineTotal(i.qty, i.unitPriceMinor))} />
         </div>
       ))}
       {hr}

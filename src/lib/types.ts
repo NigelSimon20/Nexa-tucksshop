@@ -39,6 +39,11 @@ export interface Product {
   unit: string;
   favourite: boolean;
   active: boolean;
+  /** Phase 6.3: sold by weight or length, in up to three decimals (e.g. 0.75 kg). */
+  decimalQty?: boolean;
+  /** Phase 6.3: units in a pack (e.g. 24 in a case); the bulk price applies from this many. */
+  packSize?: number | null;
+  bulkPriceMinor?: number | null;
 }
 
 export interface Customer {

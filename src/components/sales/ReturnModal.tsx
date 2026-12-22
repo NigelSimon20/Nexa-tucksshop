@@ -6,6 +6,8 @@ import { useShop } from "@/lib/data/store";
 import { currentRate } from "@/lib/data/selectors";
 import { convert, money } from "@/lib/format";
 import type { Sale } from "@/lib/types";
+import { lineTotal } from "@/lib/domain/units";
+import { qtyChars, qtyText } from "@/lib/domain/units";
 
 /** How many of each sale line can still come back. */
 export function returnable(sale: Sale, returns: { saleId: string; lines: { saleItemId: string; qty: number }[] }[]) {
@@ -25,7 +27,7 @@ export function ReturnModal({ sale, onClose }: { sale: Sale; onClose: () => void
   const [reason, setReason] = useState("");
   const [methodId, setMethodId] = useState(db.paymentMethods.find((m) => m.kind === "cash" && m.currency === "USD")?.id ?? "");
   const [error, setError] = useErrorAbout([qty, reason, methodId]);
-  const subtotal = sale.items.reduce((t, i) => t + i.qty * i.unitPriceMinor, 0);
+  const subtotal = sale.items.reduce((t, i) => t + lineTotal(i.qty, i.unitPriceMinor), 0);
   const chosen = lines.map(({ item }) => ({ item, n: Math.max(0, Number(qty[item.line ?? 0] ?? 0) || 0) })).filter((x) => x.n > 0);
   const value = chosen.reduce((t, { item, n }) => t + Math.round((n * item.unitPriceMinor * sale.totalMinor) / Math.max(subtotal, 1)), 0);
   const method = db.paymentMethods.find((m) => m.id === methodId);
@@ -47,17 +49,17 @@ export function ReturnModal({ sale, onClose }: { sale: Sale; onClose: () => void
           {lines.map(({ item, left }) => (
             <div key={item.line} className="flex items-center justify-between gap-3 py-2">
               <span className="flex-1">
-                {item.name} <span className="text-sm text-subtle">· {left} of {item.qty} can come back</span>
+                {item.name} <span className="text-sm text-subtle">· {qtyText(left)} of {qtyText(item.qty)} can come back</span>
               </span>
               <Input
-                inputMode="numeric"
+                inputMode={db.products.find((p) => p.id === item.productId)?.decimalQty ? "decimal" : "numeric"}
                 className="w-20 text-right"
                 aria-label={`${item.name} returned`}
                 disabled={left <= 0}
                 value={qty[item.line ?? 0] ?? ""}
                 onChange={(e) => {
-                  const v = e.target.value.replace(/\D/g, "");
-                  setQty({ ...qty, [item.line ?? 0]: v === "" ? "" : String(Math.min(left, Number(v))) });
+                  const v = qtyChars(e.target.value, db.products.find((p) => p.id === item.productId)?.decimalQty);
+                  setQty({ ...qty, [item.line ?? 0]: v === "" || v.endsWith(".") ? v : String(Math.min(left, Number(v))) });
                 }}
               />
             </div>

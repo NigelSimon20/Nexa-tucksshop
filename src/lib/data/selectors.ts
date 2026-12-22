@@ -3,6 +3,7 @@
 
 import type { Currency, DB, PaymentDetails, Product, Sale, Shift } from "../types";
 import { addDays, harareDate, inRange, money } from "../format";
+import { lineTotal } from "@/lib/domain/units";
 
 const CURRENCIES: Currency[] = ["USD", "ZWG"];
 
@@ -125,7 +126,7 @@ export function productStats(sales: Sale[]) {
     for (const i of s.items) {
       const r = map.get(i.productId) ?? { productId: i.productId, name: i.name, qty: 0, revenue: 0, cost: 0 };
       r.qty += i.qty;
-      r.revenue += i.qty * i.unitPriceMinor;
+      r.revenue += lineTotal(i.qty, i.unitPriceMinor);
       r.cost += i.qty * i.unitCostMinor;
       map.set(i.productId, r);
     }

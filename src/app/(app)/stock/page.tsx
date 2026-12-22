@@ -7,6 +7,7 @@ import { stockStatus, stockValue, userName } from "@/lib/data/selectors";
 import { dateTime, money } from "@/lib/format";
 import type { StockAdjustment, StockTake } from "@/lib/types";
 import { StockCountModal } from "@/components/stock/StockCountModal";
+import { qtyChars, qtyText, roundQty } from "@/lib/domain/units";
 
 const TABS = [
   ["levels", "Stock levels"],
@@ -219,7 +220,7 @@ function AdjustModal({ onClose }: { onClose: () => void }) {
             </Select>
           </Field>
           <Field label="Quantity">
-            <Input inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} />
+            <Input inputMode={p?.decimalQty ? "decimal" : "numeric"} value={qty} onChange={(e) => setQty(qtyChars(e.target.value, p?.decimalQty))} />
           </Field>
         </div>
         <Field label="Note (optional)">
@@ -227,7 +228,7 @@ function AdjustModal({ onClose }: { onClose: () => void }) {
         </Field>
         {p && (
           <p className="text-sm text-muted">
-            {p.name}: {p.stock} → <strong>{p.stock + sign * (Number(qty) || 0)}</strong>. Cost impact {money(sign * (Number(qty) || 0) * p.avgCostMinor)}.
+            {p.name}: {qtyText(p.stock)} → <strong>{qtyText(roundQty(p.stock + sign * (Number(qty) || 0)))}</strong>. Cost impact {money(sign * (Number(qty) || 0) * p.avgCostMinor)}.
           </p>
         )}
         <div className="flex justify-end gap-2">

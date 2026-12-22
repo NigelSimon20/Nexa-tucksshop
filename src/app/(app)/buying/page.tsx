@@ -9,6 +9,7 @@ import { useShop } from "@/lib/data/store";
 import { currentRate, owedToSuppliers, supplierMethods } from "@/lib/data/selectors";
 import { dateTime, money, parseMoney } from "@/lib/format";
 import type { Supplier } from "@/lib/types";
+import { qtyChars, roundQty } from "@/lib/domain/units";
 
 const TABS = [
   ["received", "Goods received"],
@@ -155,6 +156,7 @@ function ReceiveModal({ preselect, onClose }: { preselect: string[]; onClose: ()
     }),
   );
   const [error, setError] = useErrorAbout([supplierId, invoiceRef, paid, methodId, reference, lines]);
+  const product = (id: string) => db.products.find((p) => p.id === id);
   const total = lines.reduce((s, l) => s + (Number(l.qty) || 0) * (parseMoney(l.cost) || 0), 0);
 
   const save = () =>
@@ -200,7 +202,23 @@ function ReceiveModal({ preselect, onClose }: { preselect: string[]; onClose: ()
                   </option>
                 ))}
               </Select>
-              <Input aria-label={`Line ${i + 1} quantity`} inputMode="numeric" value={l.qty} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} />
+              <div>
+                <Input
+                  aria-label={`Line ${i + 1} quantity`}
+                  inputMode={product(l.productId)?.decimalQty ? "decimal" : "numeric"}
+                  value={l.qty}
+                  onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: qtyChars(e.target.value, product(x.productId)?.decimalQty) } : x)))}
+                />
+                {product(l.productId)?.packSize && (
+                  <button
+                    type="button"
+                    className="mt-0.5 text-xs font-semibold text-link hover:underline"
+                    onClick={() => setLines(lines.map((x, j) => (j === i ? { ...x, qty: String(roundQty((Number(x.qty) || 0) + (product(x.productId)?.packSize ?? 0))) } : x)))}
+                  >
+                    +1 pack ({product(l.productId)?.packSize})
+                  </button>
+                )}
+              </div>
               <Input aria-label={`Line ${i + 1} unit cost (USD)`} inputMode="decimal" value={l.cost} onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, cost: e.target.value } : x)))} />
               <button onClick={() => setLines(lines.filter((_, j) => j !== i))} className="text-subtle hover:text-red-600" aria-label="Remove line">
                 ✕
@@ -318,7 +336,7 @@ function SupplierReturnModal({ onClose }: { onClose: () => void }) {
                 </option>
               ))}
             </Select>
-            <Input inputMode="numeric" value={l.qty} onChange={(e) => set(i, { qty: e.target.value.replace(/\D/g, "") })} aria-label="Quantity" className="text-right" />
+            <Input inputMode={product(l.productId)?.decimalQty ? "decimal" : "numeric"} value={l.qty} onChange={(e) => set(i, { qty: qtyChars(e.target.value, product(l.productId)?.decimalQty) })} aria-label="Quantity" className="text-right" />
           </div>
         ))}
         <Button variant="link" onClick={() => setLines([...lines, { productId: "", qty: "1" }])}>

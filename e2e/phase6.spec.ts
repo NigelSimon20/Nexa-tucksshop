@@ -76,3 +76,55 @@ test("6.2 drawer limit warns on the till; a shift difference offers a WhatsApp m
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 });
+
+test("6.3 a product sold by weight asks how much; the bulk price shows from the pack size", async ({ page }) => {
+  await signIn(page, "chipo");
+  await page.goto("/products");
+  await page.getByRole("button", { name: "Add product" }).click();
+  let form = page.getByRole("dialog", { name: "Add product" });
+  await form.getByLabel("Name").fill("Sugar loose");
+  await form.getByRole("checkbox", { name: /Sold by weight or length/ }).check();
+  await expect(form.getByLabel(/^Unit/)).toHaveValue("kg");
+  await form.getByLabel("Selling price (USD)").fill("1.33");
+  await form.getByLabel("Cost price (USD)").fill("1.00");
+  await form.getByLabel(/^Opening stock/).fill("10.5");
+  await form.getByRole("button", { name: "Save product" }).click();
+  await expect(form).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Add product" }).click();
+  form = page.getByRole("dialog", { name: "Add product" });
+  await form.getByLabel("Name").fill("Freezit 6-pack test");
+  await form.getByLabel("Selling price (USD)").fill("0.50");
+  await form.getByLabel("Cost price (USD)").fill("0.30");
+  await form.getByLabel(/^Pack size/).fill("6");
+  await form.getByLabel(/^Bulk price each/).fill("0.45");
+  await form.getByLabel(/^Opening stock/).fill("12");
+  await form.getByRole("button", { name: "Save product" }).click();
+  await expect(form).toHaveCount(0);
+
+  await page.goto("/till");
+  await page.getByPlaceholder("Scan barcode or type product name").fill("Sugar loose");
+  await page.getByRole("button", { name: /^Sugar loose/ }).click();
+  const weigh = page.getByRole("dialog", { name: "How much Sugar loose?" });
+  await weigh.getByLabel("Quantity in kg").fill("0.75");
+  await expect(weigh.getByText("US$1.00")).toBeVisible(); // 0.75 × 1.33 = 0.9975 → 1.00
+  await weigh.getByRole("button", { name: "Add to sale" }).click();
+  await expect(page.getByLabel("Sugar loose quantity").first()).toHaveValue("0.75");
+
+  await page.getByPlaceholder("Scan barcode or type product name").fill("Freezit");
+  await page.getByRole("button", { name: /^Freezit 6-pack test/ }).click();
+  await expect(page.getByText("6 or more: US$0.45 each").first()).toBeVisible();
+  await page.getByLabel("Freezit 6-pack test quantity").first().fill("6");
+  await expect(page.getByText("US$0.45 each").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Charge/ })).toContainText("US$3.70"); // 1.00 + 6 × 0.45
+  await page.getByRole("button", { name: /^Charge/ }).click();
+  const pay = page.getByRole("dialog", { name: "Take payment" });
+  await pay.getByRole("button", { name: "US$5.00", exact: true }).click();
+  await pay.getByRole("button", { name: "Complete sale" }).click();
+  const done = page.getByRole("dialog", { name: "Sale complete" });
+  await expect(done.getByText("US$1.30").first()).toBeVisible(); // change
+  await expect(done.getByText("0.75 × US$1.33")).toBeVisible();
+  await expect(done.getByText("6 × US$0.45")).toBeVisible();
+  await page.waitForTimeout(450);
+  await done.getByRole("button", { name: "New sale" }).click();
+});

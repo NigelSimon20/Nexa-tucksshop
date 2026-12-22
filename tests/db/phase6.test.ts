@@ -68,3 +68,46 @@ describe("6.2 Cash drawer protection", () => {
     expect(await notes()).toEqual([{ title: "Drawer over limit", body: expect.stringContaining("US$18.00 in the drawer (limit US$15.00)"), href: "/cash" }]);
   });
 });
+
+describe("6.3 Units and packs", () => {
+  it("a product sold by weight sells, receives and counts in decimals; each line is rounded to whole cents", async () => {
+    const s = await makeShop();
+    const sugar = await call<string>(s.owner, "save_product", {
+      p: { name: "Sugar (loose)", category: "Groceries", price_minor: 133, avg_cost_minor: 100, stock: 10.5, reorder_at: 2.5, unit: "kg", decimal_qty: true },
+    });
+    // 0.75 kg × US$1.33 = 99.75 cents → 100
+    const sale = await call<{ totalMinor?: number; total_minor?: number }>(s.cashier, "complete_sale", { p: saleInput([[sugar, 0.75]], [{ method_id: s.method["cash-usd"]!, amount_minor: 100 }]) });
+    const { data: row } = await s.admin.from("sales").select("total_minor").eq("shop_id", s.shopId).single();
+    expect(row!.total_minor).toBe(100);
+    void sale;
+    const { data: p } = await s.admin.from("products").select("stock, reorder_at").eq("id", sugar).single();
+    expect({ stock: Number(p!.stock), reorder_at: Number(p!.reorder_at) }).toEqual({ stock: 9.75, reorder_at: 2.5 });
+    await call(s.owner, "receive_stock", { p: { supplier_id: s.supplierId, items: [{ product_id: sugar, qty: 2.25, unit_cost_minor: 120 }] } });
+    expect(Number((await s.admin.from("products").select("stock").eq("id", sugar).single()).data!.stock)).toBe(12);
+  });
+
+  it("a whole-unit product refuses a fraction everywhere", async () => {
+    const s = await makeShop();
+    const bread = await addProduct(s, "QA Bread", 100, 75, 10);
+    await expect(call(s.cashier, "complete_sale", { p: saleInput([[bread, 0.5]], [{ method_id: s.method["cash-usd"]!, amount_minor: 100 }]) })).rejects.toThrow("QA Bread is sold in whole units, not 0.5");
+    await expect(call(s.owner, "adjust_stock", { p: { product_id: bread, qty: -0.5, reason: "damaged", note: "" } })).rejects.toThrow("whole units");
+    await expect(call(s.owner, "receive_stock", { p: { supplier_id: s.supplierId, items: [{ product_id: bread, qty: 1.5, unit_cost_minor: 75 }] } })).rejects.toThrow("whole units");
+    await expect(call(s.cashier, "submit_stock_take", { p_lines: [{ product_id: bread, counted: 9.5 }] })).rejects.toThrow("whole units");
+    await expect(call(s.owner, "save_product", { p: { name: "Half", category: "", price_minor: 100, stock: 2.5, reorder_at: 0 } })).rejects.toThrow("Stock must be a whole number");
+  });
+
+  it("the bulk price applies from the pack size up, priced by the database", async () => {
+    const s = await makeShop();
+    const cola = await call<string>(s.owner, "save_product", { p: { name: "Cola 300ml", category: "Drinks", price_minor: 50, avg_cost_minor: 35, stock: 48, reorder_at: 0, pack_size: 24, bulk_price_minor: 45 } });
+    const price = async (qty: number) => {
+      await call(s.cashier, "complete_sale", { p: saleInput([[cola, qty]], [{ method_id: s.method["cash-usd"]!, amount_minor: 5000 }]) });
+      const { data } = await s.admin.from("sale_items").select("qty, unit_price_minor").eq("shop_id", s.shopId).order("created_at", { ascending: false }).limit(1).single();
+      return data!.unit_price_minor;
+    };
+    expect(await price(23)).toBe(50);
+    expect(await price(24)).toBe(45);
+    await expect(call(s.owner, "save_product", { p: { name: "Bad", category: "", price_minor: 50, stock: 0, reorder_at: 0, bulk_price_minor: 45 } })).rejects.toThrow("Enter the pack size");
+    await expect(call(s.owner, "save_product", { p: { name: "Bad", category: "", price_minor: 50, stock: 0, reorder_at: 0, pack_size: 1 } })).rejects.toThrow("A pack holds at least 2");
+    await expect(call(s.owner, "save_product", { p: { name: "Bad", category: "", price_minor: 50, stock: 0, reorder_at: 0, pack_size: 6, bulk_price_minor: 60 } })).rejects.toThrow("between 0 and the single price");
+  });
+});

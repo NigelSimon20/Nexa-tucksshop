@@ -10,6 +10,7 @@ import { ReturnModal, returnable } from "@/components/sales/ReturnModal";
 import { can } from "@/lib/data/store";
 import { userName } from "@/lib/data/selectors";
 import { dateLong, dateTime, money } from "@/lib/format";
+import { lineTotal, qtyText } from "@/lib/domain/units";
 
 export default function SaleDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -25,7 +26,7 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
   const cost = sale.items.reduce((s, i) => s + i.qty * i.unitCostMinor, 0);
 
   const share = () => {
-    const lines = sale.items.map((i) => `${i.qty} × ${i.name} ${money(i.qty * i.unitPriceMinor)}`).join("\n");
+    const lines = sale.items.map((i) => `${qtyText(i.qty)} × ${i.name} ${money(lineTotal(i.qty, i.unitPriceMinor))}`).join("\n");
     const text = `${db.shop.name}\nReceipt ${sale.number}\n${lines}\nTotal ${money(sale.totalMinor)}\nThank you!`;
     window.open(`https://wa.me/${customer ? customer.phone.replace(/^0/, "263").replace(/\s/g, "") : ""}?text=${encodeURIComponent(text)}`, "_blank", "noopener");
   };
@@ -79,7 +80,7 @@ export default function SaleDetailPage({ params }: { params: Promise<{ id: strin
                   <Td className="tabular">{i.qty}</Td>
                   <Td className="tabular">{money(i.unitPriceMinor)}</Td>
                   <Td className="tabular text-subtle">{money(i.unitCostMinor)}</Td>
-                  <Td className="text-right font-medium tabular">{money(i.qty * i.unitPriceMinor)}</Td>
+                  <Td className="text-right font-medium tabular">{money(lineTotal(i.qty, i.unitPriceMinor))}</Td>
                 </tr>
               ))}
             </Table>
